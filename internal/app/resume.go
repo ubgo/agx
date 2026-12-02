@@ -437,12 +437,27 @@ func resumeMatchesQuery(c agentio.Conversation, query string) bool {
 }
 
 // resumeItem is one picker row, v0.3's conversation line: when, agent,
-// profile, title, folder and the id prefix (internal/human).
+// profile, title, folder and the id prefix (internal/human). The row
+// shows only an id prefix and cuts long titles and folders, so the full
+// id, and the whole title or folder when the row cut it, go in Search:
+// typing any part of them finds the chat, as --query does.
 func (a *App) resumeItem(m resumeMatch) picker.Item {
-	return picker.Item{Label: human.ConversationLine(human.Conversation{
+	dir := a.tilde(m.conv.Dir)
+	label := human.ConversationLine(human.Conversation{
 		Updated: m.conv.Updated, Agent: string(m.home.agent.ID()), Profile: strings.Join(m.home.profiles, ","),
-		Title: m.conv.Title, Dir: a.tilde(m.conv.Dir), ID: m.conv.ID,
-	}, a.Now())}
+		Title: m.conv.Title, Dir: dir, ID: m.conv.ID,
+	}, a.Now())
+	var search []string
+	if m.conv.Title != "" && !strings.Contains(label, m.conv.Title) {
+		search = append(search, m.conv.Title)
+	}
+	if !strings.Contains(label, dir) {
+		search = append(search, dir)
+	}
+	if m.conv.ID != human.ShortID(m.conv.ID) {
+		search = append(search, m.conv.ID)
+	}
+	return picker.Item{Label: label, Search: strings.Join(search, "  ")}
 }
 
 // quoteText wraps s in double quotes for messages.

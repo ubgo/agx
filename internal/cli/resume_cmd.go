@@ -23,7 +23,7 @@ import (
 func (c *cliCtx) resumeCmd() *cobra.Command {
 	o := &app.LaunchOptions{Mode: app.ModeResume}
 	cmd := c.newCmd("resume", "Continue a conversation on the home that stores it", CostRead+CostExec, c.launchBody(o))
-	cmd.Long = "Continue a conversation in its own folder, on the home that stores it. Without --id or --last, a picker of this folder's chats (needs a terminal). The login is resolved as for agx run, with the binding of the chat's folder."
+	cmd.Long = "Continue a conversation in its own folder, on the home that stores it. Without --id or --last, a picker of this folder's chats (needs a terminal): type part of a chat's id, title or folder to filter, Enter resumes it. The picker is fzf when it is on PATH, else a numbered list where typed text filters; AGX_PICKER=plain forces the list. The login is resolved as for agx run, with the binding of the chat's folder."
 	cmd.Example = "  agx resume\n  agx resume --id 3f2a9c1e --login carol --dry-run\n  agx resume --last --scope all\n  agx resume --picker folder"
 	addLaunchFlags(cmd, o, false)
 	f := cmd.Flags()

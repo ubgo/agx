@@ -116,7 +116,7 @@ func (c *cliCtx) App() *app.App {
 	if c.a == nil {
 		var pk picker.Picker
 		if c.env.TTY {
-			pk = picker.NewLine(c.env.Stdin, c.env.Stderr, c.env.StdinFD)
+			pk = picker.New(c.env.Stdin, c.env.Stderr, c.env.StdinFD, c.env.Lookup)
 		}
 		c.a = app.New(app.Deps{
 			Host: c.env.Host, Lookup: c.env.Lookup, Cwd: c.env.Cwd, ConfigFlag: c.g.Config,

@@ -107,6 +107,8 @@ Choose the chat one of three ways:
 | `agx resume --last` | the newest chat in this folder, no picker |
 | `agx resume --id 3f2a` | that chat, by full id or unique prefix, from any folder |
 
+In the picker, type any part of a chat's id, title or folder to filter the list, and press Enter to resume the chat under the cursor. The row shows the first 8 characters of the id and cuts long titles and folders, but typing matches the whole id, title and folder, so a pasted id finds its chat. With [fzf](https://github.com/junegunn/fzf) on your `PATH` the picker is fzf, inline below the prompt: the parts the row cut follow it dimmed, and Esc or Ctrl-C cancels (exit 1). Without fzf it is a numbered list: answer with a number, or type text instead; text that matches one chat resumes it, text that matches several shows only those, numbered again, and an empty answer cancels. Set `AGX_PICKER=plain` to get the numbered list even when fzf is installed (a terminal or tmux setup where fzf misbehaves). Every agx picker works this way: the folder picker, the agent and profile questions, and the checklists of `conversation move` and `usage --login-picker` (in a checklist, Tab marks rows in fzf and Ctrl-A marks all; in the list, type numbers or `all` after searching).
+
 <!-- snippet: examples/convo-resume/session.txt#last -->
 ```sh
 $ agx resume --last --dry-run

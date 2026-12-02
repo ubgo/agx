@@ -360,6 +360,10 @@ The profile's `before_run` script failed, so the agent did not start (exit 125).
 
 ## Resume
 
+### The picker is a numbered list, not fzf
+
+agx uses fzf only when `fzf` is on the `PATH` agx sees and `AGX_PICKER` is not `plain`. Install fzf, or check `command -v fzf` and `echo $AGX_PICKER` in the same shell. The numbered list searches too: type part of the id, title or folder instead of a number. See [resume a conversation](guides/conversations.md#step-4-resume-a-conversation).
+
 ### "no terminal for the picker; pass --id or --last"
 
 `agx resume` without `--id` or `--last` shows a picker, which needs a terminal. In scripts, pass `--id` or `--last`. See [conversations pitfalls](guides/conversations.md#pitfalls).

@@ -170,7 +170,7 @@ agx asks every configured home whose agent lists conversations whether it stores
 
 | Flag | Meaning |
 |---|---|
-| (none) | a picker of this folder's conversations, newest first; without a terminal, exit 125 with the named form |
+| (none) | a picker of this folder's conversations, newest first: type part of an id, title or folder to filter, Enter resumes (fzf when installed, else a numbered list; `AGX_PICKER=plain` forces the list); without a terminal, exit 125 with the named form |
 | `--id` | the conversation: its id, or a unique prefix |
 | `--last` | the newest conversation, no picker |
 | `--query` | narrow the picker by title, folder or id |
@@ -188,7 +188,7 @@ agx asks every configured home whose agent lists conversations whether it stores
 | `--` | raw args to the agent |
 
 ```sh
-agx resume                          # pick from this folder's conversations
+agx resume                          # pick from this folder's conversations: type part of the id or title
 agx resume --last
 agx resume --id 3f2a9c1e --login carol
 agx resume --picker folder --scope all --query parser

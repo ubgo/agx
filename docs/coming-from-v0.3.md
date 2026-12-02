@@ -41,7 +41,7 @@ agx doctor
 | `agx plan` | `agx usage --plan` |
 | `agx profiles` | `agx profile list` |
 | `agx run`, `agx new` | the same commands with named flags (`--name` for the session slug) |
-| `agx resume`, `agx ws` | `agx resume` (`--picker folder` for the folder picker); listing is `agx conversation list` |
+| `agx resume`, `agx ws` | `agx resume` (`--picker folder` for the folder picker); the picker is fzf again when it is installed, so you type part of an id or title to find a chat (since 0.4.24); listing is `agx conversation list` |
 | `agx sessions ls`, `gc`, `promote` | `agx session list`, `clean`, `promote` |
 | `agx sessions move` | `agx conversation move` |
 | `agx login add`, `ls`, `rm`, `use`, `check` | `agx login add`, `list`, `remove`, `use`, `check`; `--replace` is `agx login edit` |
