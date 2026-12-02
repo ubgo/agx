@@ -4,9 +4,12 @@
 // refuse with the named form of the command (no guessing, principle 4;
 // exit 2, or 125 when launching).
 //
-// The terminal implementation is deliberately plain (a numbered list on
-// stderr, an answer line on stdin): it works in every terminal and in
-// tmux, and tests drive it through Line with scripted input.
+// Two terminal implementations exist. Fzf runs fzf for the lists (type to
+// filter, Enter picks) when it is installed; Line is the plain fallback,
+// a numbered list on stderr and an answer line on stdin, that works in
+// every terminal and in tmux, where typed text instead of a number
+// filters the list. New picks one (AGX_PICKER=plain forces Line), and
+// tests drive Line with scripted input.
 package picker
 
 import (
@@ -30,6 +33,34 @@ type Item struct {
 	Label string
 	// Detail is shown after the label ("default profile: personal").
 	Detail string
+	// Search is more text that typing matches (a full id, a whole title
+	// the label cuts short). The numbered list never shows it; fzf shows
+	// it dimmed after the row, since fzf only matches what it shows.
+	Search string
+}
+
+// matches reports whether every word of query appears in the item's
+// label, detail or search text, ignoring case.
+func (it Item) matches(query string) bool {
+	text := strings.ToLower(it.Label + " " + it.Detail + " " + it.Search)
+	words := strings.Fields(strings.ToLower(query))
+	for _, w := range words {
+		if !strings.Contains(text, w) {
+			return false
+		}
+	}
+	return len(words) > 0
+}
+
+// filter returns the indexes of the items that match query.
+func filter(items []Item, query string) []int {
+	var out []int
+	for i, it := range items {
+		if it.matches(query) {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // Picker asks questions. Every method returns an apperr with class
@@ -99,61 +130,121 @@ func (l *Line) read(ctx context.Context) (string, error) {
 	}
 }
 
-// list prints a numbered list.
-func (l *Line) list(title string, items []Item) {
+// list prints the items at the indexes in view, numbered from 1.
+func (l *Line) list(title string, items []Item, view []int) {
 	ew := textout.New(l.Out)
 	ew.Line(title)
-	for i, it := range items {
-		line := fmt.Sprintf("  %d) %s", i+1, it.Label)
-		if it.Detail != "" {
-			line += "   " + it.Detail
+	for n, i := range view {
+		line := fmt.Sprintf("  %d) %s", n+1, items[i].Label)
+		if items[i].Detail != "" {
+			line += "   " + items[i].Detail
 		}
 		ew.Line(line)
 	}
 }
 
-// Choose prints the list and reads a number.
+// all is the view of every item.
+func all(n int) []int {
+	out := make([]int, n)
+	for i := range out {
+		out[i] = i
+	}
+	return out
+}
+
+// number reads s as a row number of a list of n rows; ok is false for
+// anything else, which callers treat as text to search for (an id that
+// happens to be all digits included).
+func number(s string, n int) (int, bool) {
+	v, err := strconv.Atoi(s)
+	if err != nil || v < 1 || v > n {
+		return 0, false
+	}
+	return v - 1, true
+}
+
+// narrow filters every item by query. With no match it says so and
+// keeps view; otherwise it returns the matching rows and the title
+// that names the search.
+func (l *Line) narrow(title string, items []Item, view []int, query string) ([]int, string) {
+	m := filter(items, query)
+	if len(m) == 0 {
+		textout.New(l.Out).Line(fmt.Sprintf("no row matches %q", query))
+		return view, ""
+	}
+	return m, fmt.Sprintf("%s (matching %q)", title, query)
+}
+
+// Choose prints the list and reads a number. Text instead of a number
+// filters the whole list by it and asks again; when one row matches, it
+// is the answer.
 func (l *Line) Choose(ctx context.Context, title string, items []Item) (int, error) {
-	l.list(title, items)
-	textout.New(l.Out).Str("choose 1-" + strconv.Itoa(len(items)) + " (empty to cancel): ")
-	s, err := l.read(ctx)
-	if err != nil {
-		return 0, err
+	view, shown := all(len(items)), title
+	for {
+		l.list(shown, items, view)
+		textout.New(l.Out).Str("choose 1-" + strconv.Itoa(len(view)) + " or type to search (empty to cancel): ")
+		s, err := l.read(ctx)
+		if err != nil {
+			return 0, err
+		}
+		if n, ok := number(s, len(view)); ok {
+			return view[n], nil
+		}
+		next, t := l.narrow(title, items, view, s)
+		if t == "" {
+			continue
+		}
+		if len(next) == 1 {
+			textout.New(l.Out).Line("picked: " + items[next[0]].Label)
+			return next[0], nil
+		}
+		view, shown = next, t
 	}
-	n, err := strconv.Atoi(s)
-	if err != nil || n < 1 || n > len(items) {
-		return 0, apperr.Usage(fmt.Sprintf("%q is not a number from 1 to %d", s, len(items)))
-	}
-	return n - 1, nil
 }
 
 // Checklist prints the list and reads numbers separated by spaces or
-// commas ("all" ticks every item).
+// commas ("all" ticks every row shown). Any other answer filters the
+// whole list by it and asks again; ticking always takes numbers, even
+// when one row matches, so a search never ticks on its own.
 func (l *Line) Checklist(ctx context.Context, title string, items []Item) ([]int, error) {
-	l.list(title, items)
-	textout.New(l.Out).Str("tick numbers (e.g. 1 3) or all (empty to cancel): ")
-	s, err := l.read(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if s == "all" {
-		out := make([]int, len(items))
-		for i := range out {
-			out[i] = i
+	view, shown := all(len(items)), title
+	for {
+		l.list(shown, items, view)
+		textout.New(l.Out).Str("tick numbers (e.g. 1 3), all, or type to search (empty to cancel): ")
+		s, err := l.read(ctx)
+		if err != nil {
+			return nil, err
 		}
-		return out, nil
+		if s == "all" {
+			return slices.Clone(view), nil
+		}
+		if picked, ok := ticks(s, len(view)); ok {
+			out := make([]int, len(picked))
+			for k, n := range picked {
+				out[k] = view[n]
+			}
+			return out, nil
+		}
+		if next, t := l.narrow(title, items, view, s); t != "" {
+			view, shown = next, t
+		}
 	}
+}
+
+// ticks reads s as row numbers of a list of n rows, without repeats;
+// ok is false unless every field is one.
+func ticks(s string, n int) ([]int, bool) {
 	var out []int
 	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == ',' }) {
-		n, err := strconv.Atoi(f)
-		if err != nil || n < 1 || n > len(items) {
-			return nil, apperr.Usage(fmt.Sprintf("%q is not a number from 1 to %d", f, len(items)))
+		v, ok := number(f, n)
+		if !ok {
+			return nil, false
 		}
-		if !slices.Contains(out, n-1) {
-			out = append(out, n-1)
+		if !slices.Contains(out, v) {
+			out = append(out, v)
 		}
 	}
-	return out, nil
+	return out, len(out) > 0
 }
 
 // Confirm reads y or n.

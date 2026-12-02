@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -150,6 +151,26 @@ func TestResumePickerChoosesChat(t *testing.T) {
 	o = LaunchOptions{Mode: ModeResume, Resume: ResumeOptions{Picker: ResumePickerFolder}}
 	if err := a.resumeTarget(context.Background(), &o); err != nil || pk.asked[0] != "Resume a chat from which folder?" {
 		t.Fatalf("%v %q", err, pk.asked)
+	}
+}
+
+// TestResumePickerSearchesFullID: the row shows only the id's start, so
+// the full id rides along as search text; typing a part of it the row
+// does not show finds the chat in the numbered list.
+func TestResumePickerSearchesFullID(t *testing.T) {
+	var out bytes.Buffer
+	// chat by id text, then profile a of the shared home, not remembered
+	pk := picker.NewLine(strings.NewReader("8000-000000000004\n1\nn\n"), &out, -1)
+	a, _ := testApp(t, resumeSharedConfig, pk)
+	o := LaunchOptions{Mode: ModeResume}
+	if err := a.resumeTarget(context.Background(), &o); err != nil {
+		t.Fatal(err)
+	}
+	if o.ResumeID != "5b5b5b5b-0000-4000-8000-000000000004" || !strings.Contains(out.String(), "picked: ") {
+		t.Fatalf("%+v\n%s", o, out.String())
+	}
+	if strings.Contains(out.String(), "8000-000000000004") {
+		t.Fatalf("the numbered list showed the hidden full id:\n%s", out.String())
 	}
 }
 

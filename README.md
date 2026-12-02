@@ -64,10 +64,10 @@ Prebuilt binaries (macOS and Linux on amd64 and arm64, Windows on amd64) are on 
 
 ```sh
 # macOS on Apple Silicon: swap darwin_arm64 for darwin_amd64, linux_amd64 or linux_arm64
-curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.21/agx_v0.4.21_darwin_arm64.tar.gz
-curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.21/checksums.txt
+curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.24/agx_v0.4.24_darwin_arm64.tar.gz
+curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.24/checksums.txt
 shasum -a 256 -c checksums.txt --ignore-missing
-tar -xzf agx_v0.4.21_darwin_arm64.tar.gz agx && sudo mv agx /usr/local/bin/
+tar -xzf agx_v0.4.24_darwin_arm64.tar.gz agx && sudo mv agx /usr/local/bin/
 agx version
 ```
 
@@ -182,6 +182,7 @@ agx run --agent codex --autonomy ask      # Codex at the ask autonomy level
 agx run --profile work --dry-run          # every decision and its source; starts nothing
 
 agx new --name "pglite golang"            # a timestamped scratch folder, agent started in it
+agx resume                                # pick a chat of this folder: type part of its id or title
 agx resume --last                         # the newest conversation of this folder
 
 agx usage                                 # plan windows of every home

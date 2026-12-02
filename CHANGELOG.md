@@ -2,6 +2,17 @@
 
 All notable changes to agx are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and agx uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.24] - 2026-12-03
+
+Use case: you are in a project folder and want to pick up one of its chats. You remember part of its id (from a run folder, a log or another terminal) or a word of its title, not its place in a list of fifty. agx v0.3 let you type to find it; since the rewrite the picker only took a row number. Now `agx resume` (with any login, `--login auto` too) opens a picker of this folder's chats where typing part of an id, title or folder filters the list, and Enter resumes the chat.
+
+### Added
+
+- The pickers search. With `fzf` on `PATH` every agx picker runs fzf, as agx v0.3 did: inline below the prompt, type to filter, Enter picks, Esc or Ctrl-C cancels with exit 1 (fzf reads Ctrl-C as a key, so it is a dismissal there, not the 130 of an interrupt); a checklist is `fzf --multi` (Tab marks, Ctrl-A marks all, Enter accepts). Without fzf the numbered list stays, and an answer that is not a row number filters it: every typed word must appear in the row, in any case; one match is the answer, several are shown again numbered afresh, none says `no row matches "…"`. A checklist never ticks a row from a search alone: you type the numbers or `all` after it. This covers `agx resume` and its `--picker folder`, the agent and shared-home profile questions, `agx config init`, `agx conversation move --picker` and `agx usage --login-picker`.
+- A resume row shows only the first 8 characters of the id and cuts long titles and folders; the full id, and the whole title or folder when cut, are searched too (fzf shows them dimmed after the row), so a pasted id finds its chat.
+- `AGX_PICKER=plain` forces the numbered list even when fzf is installed, for a terminal or tmux setup where fzf misbehaves, and for scripted tests.
+- Tests: the numbered list's search (one match, several, none, hidden full id, an all-digit id that is not a row number, checklist search), the fzf path through a fake `fzf` script (rows and arguments, single and multi pick, Esc, no match, failures, Ctrl-C while it runs), the choice between the two, and resuming by typing part of a full id.
+
 ## [0.4.23] - 2026-11-26
 
 ### Fixed
