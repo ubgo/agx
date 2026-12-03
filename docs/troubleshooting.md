@@ -250,7 +250,17 @@ A run pinned with `--pool-only` fails with its member's line instead (`carol: we
 
 ### My pinned session stopped: the member hit its cap
 
-A run started with `--pool-only carol` (or pinned with `agx live use --id RUN --pool-only carol`) gets no key once carol is at a cap: the helper hands Claude `agx-no-account-usable` with one line such as `carol: week is 70% (cap 70%)` on stderr, Claude's requests fail authentication, and `! agx whoami` shows `in use:  none (carol over cap) since 10:52`. That is the pin working: it keeps carol's caps, so it hands out no key rather than going over one or switching to another member. It starts again by itself once her usage is under the cap. To go on now, hand the run back to the pool's rules (`agx live use --id RUN --login auto`), pin another member, or, if going over the cap is fine, pin carol without caps (`agx live use --id RUN --login carol`). `agx pool pick --id auto --pool-only carol` shows her reasons. See [Pin one account but keep its limits](guides/login-pool.md#pin-one-account-but-keep-its-limits).
+A run started with `--pool-only carol` (or pinned with `agx live use --id RUN --pool-only carol`) gets no key once carol is at a cap: the helper hands Claude `agx-no-account-usable` with one line such as `carol: week is 70% (cap 70%)` on stderr, Claude's requests fail authentication, and `! agx whoami` shows `in use:  none (carol over cap) since 10:52`. That is the pin working: it keeps carol's caps, so it hands out no key rather than going over one or switching to another member. It starts again by itself once her usage is under the cap. To go on now, remove the pin (`agx live use --id RUN --pool-only ''`), hand the run back to the pool's rules (`agx live use --id RUN --login auto`), pin another member, or, if going over the cap is fine, pin carol without caps (`agx live use --id RUN --login carol`). `agx pool pick --id auto --pool-only carol` shows her reasons. See [Pin one account but keep its limits](guides/login-pool.md#pin-one-account-but-keep-its-limits).
+
+Since v0.4.25 a pin on a member that is over a cap at that moment is refused (`agx: --pool-only carol: carol is over its cap now (…)`), because it would stop the session at once; `--allow-over-cap` pins it anyway. Many runs pinned at once (a loop over `agx live list`) therefore stop on the first refusal instead of all losing their key.
+
+### My pin does not go away
+
+`agx live list` shows a pin in its `PIN` column (`carol (only)`, `bob (forced)`). `agx live use --id RUN --pool-only ''` removes it and keeps the run's login; `--login POOL` and `--start-login` remove it too. If `agx live show` still shows `only  carol (caps enforced)` afterwards, the command did not apply: read its error (a run reported as ended is refused, see the next entry). `--pool-only-short` / `--pool-only-week` go with the pin. Do not edit `live.jsonc` by hand to remove a pin (on 2026-12-03 pins were removed by deleting the `pool_only*` lines): the key helper writes that file on every key request under a lock, and a hand edit races it. `agx live use --id RUN --login auto` (or `--pool-only ''`) removes `pool_only`, `pool_only_short`, `pool_only_week`, a `pool_force` and the last refusal in one locked write.
+
+### My session shows "ended" after `claude attach`
+
+Claude Code's background mode ends the process agx started and hosts the conversation in a new process, which keeps asking `agx credential` for keys. Since v0.4.25 agx follows the run there: `agx live show` reads `liveness  alive (running as pid 4242; the agent moved there from pid 4100)`, `agx live use` switches it and `agx clean` keeps it. Before that the run read `ended`, `agx live use` refused it (`run RUN has ended`) and `agx clean --yes` deleted the folder its key requests need, after which every key request of that session failed (`no run RUN`). agx follows a run only to a later process of the same agent binary whose start environment carries the run's `AGX_RUN_ID`; where that environment cannot be read (Windows) the run still reads `ended`. A session agx did not start with live login has no run to follow.
 
 ### "codex cannot use a login pool (…)"
 
@@ -465,7 +475,7 @@ A flag that takes one value was given twice (exit 2, or 125 on a launching comma
 
 ### Run folders pile up
 
-Every launch gets a folder under `~/.agx/runs/` that holds its settings file and state. agx execs into the agent, so it cannot remove the folder when the agent ends. `agx doctor` reports ended runs; `agx clean` deletes them. A run whose process cannot be checked is kept and listed. See [clean up ended runs](guides/run-folders.md#step-5-clean-up-ended-runs).
+Every launch gets a folder under `~/.agx/runs/` that holds its settings file and state. agx execs into the agent, so it cannot remove the folder when the agent ends. `agx doctor` reports ended runs; `agx clean` deletes them. A run whose process cannot be checked is kept and listed, and a live run whose agent moved to another process (Claude Code's background mode) is followed there and kept. See [clean up ended runs](guides/run-folders.md#step-5-clean-up-ended-runs).
 
 ## Windows
 

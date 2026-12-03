@@ -39,6 +39,7 @@ Start an agent in the current folder (or `--dir`). Cost R, plus N for `--auto-pr
 | `--pool-only` | on a pool login: every key of this run comes from this member while the pool's rules allow it (its caps, the 5-hour cutoff, enabled, status), and no key while they do not, never another member's; the pool's `force` and picker do not apply. Not with `--pool-force` (exit 125). See [Pin one account but keep its limits](../guides/login-pool.md#pin-one-account-but-keep-its-limits) |
 | `--pool-only-short` | with `--pool-only`: a lower 5-hour cap for that member, for this run only; a value above the member's own cap is refused |
 | `--pool-only-week` | with `--pool-only`: a lower weekly cap for that member, for this run only; a value above the member's own cap is refused |
+| `--allow-over-cap` | with `--pool-only`: start even when the member's last usage reading is over one of its caps now. Without it such a launch is refused (exit 125), since the run would get no key at all; with it agx warns and the session waits for a key until the member is under its caps. Unknown usage (no reading) is never refused, only warned |
 | `--dry-run` | print every decision with its source; start nothing |
 | `--resolved-secrets` | with `--dry-run` (refused without it, exit 125): resolve each reference and say "resolved" or why not, never the value (cost X) |
 | `--` | everything after it goes to the agent untouched; see [Raw args](../guides/raw-args.md) |
@@ -118,7 +119,7 @@ Create a timestamped session folder under `sessions.root` and start an agent in 
 | `--model`, `--prompt`, `--add-dir`, `--autonomy`, `--consent`, `--headless` | as `run` |
 | `--option`, `--setting`, `--settings-delivery` | as `run` |
 | `--env`, `--no-env`, `--env-file`, `--before-run`, `--live-login`, `--label`, `--allow-api-key`, `--pool-force` | as `run` |
-| `--pool-only`, `--pool-only-short`, `--pool-only-week` | as `run` |
+| `--pool-only`, `--pool-only-short`, `--pool-only-week`, `--allow-over-cap` | as `run` |
 | `--dry-run`, `--resolved-secrets` | as `run`; with `--dry-run` no folder is created |
 
 ```sh
@@ -183,7 +184,7 @@ agx asks every configured home whose agent lists conversations whether it stores
 | `--model`, `--prompt`, `--add-dir`, `--autonomy`, `--consent`, `--headless` | as `run` |
 | `--option`, `--setting`, `--settings-delivery` | as `run` |
 | `--env`, `--no-env`, `--env-file`, `--before-run`, `--live-login`, `--label`, `--allow-api-key`, `--pool-force` | as `run` |
-| `--pool-only`, `--pool-only-short`, `--pool-only-week` | as `run` |
+| `--pool-only`, `--pool-only-short`, `--pool-only-week`, `--allow-over-cap` | as `run` |
 | `--dry-run`, `--resolved-secrets` | as `run` |
 | `--` | raw args to the agent |
 

@@ -258,7 +258,7 @@ func TestLiveRefusals(t *testing.T) {
 		ecode, msg string
 	}{
 		{[]string{"live", "use", "--id", runAlive, "--login", "alice", "--start-login"}, 2, "conflict", "--login and --start-login both choose the login; pick one"},
-		{[]string{"live", "use", "--id", runAlive}, 2, "usage", "choose the login: --login NAME, --start-login or --pool-only MEMBER"},
+		{[]string{"live", "use", "--id", runAlive}, 2, "usage", "choose the login: --login NAME, --start-login, --pool-only MEMBER or --pool-only '' (remove the pin)"},
 		{[]string{"live", "use", "--id", runAlive, "--login", "cx"}, 2, "wrong-agent", "login cx serves codex; this run is claude"},
 		{[]string{"live", "use", "--id", runAlive, "--login", "helper"}, 4, "unsupported", "login helper is an api-key-helper; a live run needs a token login"},
 		{[]string{"live", "use", "--id", runEnded, "--login", "alice"}, 1, "not-found", "run " + runEnded + " has ended; its login can no longer change"},
@@ -439,11 +439,11 @@ func TestLiveListWideAndRefusal(t *testing.T) {
 
 	r := f.Run("live", "list", "--color", "never")
 	head := strings.Fields(strings.SplitN(r.Stdout, "\n", 2)[0])
-	if r.Code != 0 || strings.Join(head, " ") != "RUN LABEL FOLDER PID IN USE LAST KEY LIVENESS" || !strings.Contains(r.Stdout, "api fix") {
+	if r.Code != 0 || strings.Join(head, " ") != "RUN LABEL FOLDER PID IN USE PIN LAST KEY LIVENESS" || !strings.Contains(r.Stdout, "api fix") {
 		t.Fatalf("list: %d %q", r.Code, r.Stdout)
 	}
 	r = f.Run("live", "list", "--wide", "--color", "never")
-	for _, col := range []string{"AGENT", "PROFILE", "TTY", "PARENT", "STARTED ON", "NEXT", "SINCE", "CONVERSATION", "TITLE", "pts/3", "zsh"} {
+	for _, col := range []string{"AGENT", "PROFILE", "TTY", "PARENT", "STARTED ON", "NEXT", "PIN", "SINCE", "CONVERSATION", "TITLE", "pts/3", "zsh"} {
 		if !strings.Contains(r.Stdout, col) {
 			t.Errorf("--wide lacks %q:\n%s", col, r.Stdout)
 		}

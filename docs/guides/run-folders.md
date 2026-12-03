@@ -187,7 +187,7 @@ agx clean          # show the plan: which folders would go, which stay, and why
 agx clean --yes    # delete the folders of runs that ended
 ```
 
-`agx clean` checks each folder's liveness from its `run.jsonc`: the pid, the recorded start time and the `AGX_RUN_ID` in that process's start environment, so a pid reused by another process never keeps or deletes the wrong folder. A folder whose agent still runs is kept; a folder agx cannot judge is kept and listed with the reason, never guessed.
+`agx clean` checks each folder's liveness from its `run.jsonc`: the pid, the recorded start time and the `AGX_RUN_ID` in that process's start environment, so a pid reused by another process never keeps or deletes the wrong folder. A folder whose agent still runs is kept; a folder agx cannot judge is kept and listed with the reason, never guessed. A live-login run whose recorded process ended is followed to a later process of the same agent binary that carries its `AGX_RUN_ID` (Claude Code's background mode moves a session to such a process), and kept while that one runs.
 
 <!-- snippet: examples/launch-run-folder/clean.session.txt#clean -->
 ```sh
@@ -221,7 +221,7 @@ The second folder has no `run.jsonc`: agx creates the folder a moment before it 
 | Liveness | Meaning | `--yes` |
 |---|---|---|
 | `ended` | the recorded process no longer runs (or it is another process with the same pid) | deletes |
-| `running` | the agent still runs | keeps |
+| `alive` | the agent still runs (`running`), or a live run's agent moved to another process (`running as pid N; the agent moved there from pid M`) | keeps |
 | `unknown` | agx cannot read the process information or `run.jsonc` | keeps, with a warning naming the reason |
 
 ## Step 6: exit codes, exec and Windows

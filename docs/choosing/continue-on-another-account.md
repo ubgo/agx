@@ -33,7 +33,7 @@ $ agx run --login carol --live-login --dry-run --quiet --json --field decisions.
 {"name":"note","value":"live login: switch with agx live use --id 20261114-101500-k3x9 --login NAME (refresh 10s)","source":"--live-login"}
 
 $ agx live list
-RUN  LABEL  FOLDER  PID  IN USE  LAST KEY  LIVENESS
+RUN  LABEL  FOLDER  PID  IN USE  PIN  LAST KEY  LIVENESS
 ```
 
 `agx live list` shows the live runs whose agent is still running; it is empty here because a dry run starts nothing.

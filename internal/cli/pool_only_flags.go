@@ -36,10 +36,14 @@ func (o optPercent) Set(s string) error {
 // Type names the value in help.
 func (optPercent) Type() string { return "percent" }
 
+// flagPoolOnly is the pin's flag name; given empty on agx live use it
+// removes the pin.
+const flagPoolOnly = "pool-only"
+
 // addPoolOnlyFlags declares --pool-only (help onlyHelp) and its tighter
 // caps, which apply for scope ("this run", "this pick").
 func addPoolOnlyFlags(f *pflag.FlagSet, o *app.PoolOnly, onlyHelp, scope string) {
-	f.StringVar(&o.Member, "pool-only", "", onlyHelp)
+	f.StringVar(&o.Member, flagPoolOnly, "", onlyHelp)
 	f.Var(optPercent{&o.Caps.Short}, "pool-only-short", "with --pool-only: a lower 5-hour cap for that member, for "+scope+" (never above its own)")
 	f.Var(optPercent{&o.Caps.Week}, "pool-only-week", "with --pool-only: a lower weekly cap for that member, for "+scope+" (never above its own)")
 }

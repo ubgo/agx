@@ -6,7 +6,7 @@ A raw `--settings` of your own is merged with the settings live login adds, so o
 
 ## agx live list
 
-Running sessions started with live login (every pool run is one). Runs whose agent has ended are left out (`agx clean` removes them); a run whose liveness cannot be read is listed as `unknown`. Cost R: run folders, the process table and the agent's own session files; no network.
+Running sessions started with live login (every pool run is one). Runs whose agent has ended are left out (`agx clean` removes them); a run whose liveness cannot be read is listed as `unknown`. A run whose agent moved to another process of its own (Claude Code's background mode, `claude attach`) is followed there and stays `alive`, with the new pid. Cost R: run folders, the process table and the agent's own session files; no network.
 
 | Flag | Meaning |
 |---|---|
@@ -16,7 +16,7 @@ Running sessions started with live login (every pool run is one). Runs whose age
 <!-- runnable -->
 ```sh
 $ agx live list
-RUN  LABEL  FOLDER  PID  IN USE  LAST KEY  LIVENESS
+RUN  LABEL  FOLDER  PID  IN USE  PIN  LAST KEY  LIVENESS
 ```
 
 The columns tell the runs apart and say what each is on now:
@@ -26,20 +26,23 @@ The columns tell the runs apart and say what each is on now:
 | `RUN` | the run id (`AGX_RUN_ID` inside the session) |
 | `LABEL` | the run's `--label` (or `AGX_RUN_LABEL` at launch); `—` when it has none |
 | `FOLDER` | the folder it runs in, `~`-shortened and cut to its last 32 characters |
-| `PID` | the agent's process id |
+| `PID` | the agent's process id; for a run followed to another process (below), that process's id |
 | `IN USE` | the login whose key the agent holds now (for a pool, the member); `none (all over caps) since 10:52` when its last key request was refused and it was handed no key ([when no account is usable](../guides/pool-rules.md#when-no-account-is-usable)); `alice (no key since 10:52: all over caps; the agent keeps its key)` when the pool's `when_none_usable` is `keep`; `—` before the first request |
+| `PIN` | the member every key of the run comes from: `alice (only)` for a `--pool-only` pin (caps enforced), `bob (forced)` for a run's `--pool-force` (caps ignored); `—` when the pool's rules pick |
 | `LAST KEY` | when a real key was last handed out |
 | `LIVENESS` | `alive`, or `unknown` with its reason |
 
-`--wide` adds `AGENT`, `PROFILE`, `TTY` (the terminal at launch, such as `pts/3`), `PARENT` (the program that started agx: a shell, a terminal tool, a script), `STARTED ON`, `NEXT` (the login of the next key request), `SINCE` (when `IN USE` last changed), `CONVERSATION` and `TITLE` (the conversation running in that process, when the agent lists its live sessions). `--json` has every field of every run, a stable part of the output any tool may read: `id`, `dir`, `agent`, `profile`, `home`, `folder`, `folder_short`, `label`, `pid` (left out when unknown), `tty`, `parent`, `env` (the `live.record_env` values), `conversation_id`, `conversation_title`, `start_login`, `chosen_login`, `in_use`, `in_use_at` (the agent's last key request), `in_use_since`, `in_use_text` (the `IN USE` cell), `key_at` (the last real key), `next`, `only`, `no_key` (why the last request got no key, in one line), `no_key_brief` (the same in a few words), `no_key_since`, `when_none_usable` (how that refusal was answered: `stop` or `keep`), `liveness` and `reason`.
+How liveness is decided: the run's recorded process (pid, start time and the `AGX_RUN_ID` in its start environment, so a reused pid is never mistaken for the run). When that process has ended, agx looks once for a later process of the same agent binary (its command line names it, for example `claude`) whose start environment carries the run's `AGX_RUN_ID`: Claude Code's background mode ends the process agx started and hosts the conversation in a new one (`claude.exe --session-id …` under `--bg-pty-host`) that inherits the environment and keeps asking `agx credential` for keys. Such a run is `alive` with the reason `running as pid 4242; the agent moved there from pid 4100`, can be switched with `agx live use`, and `agx clean` keeps it. A shell or server left behind with the variable, or a process older than the run, does not count. Where a process's environment cannot be read (Windows), nothing is followed.
+
+`--wide` adds `AGENT`, `PROFILE`, `TTY` (the terminal at launch, such as `pts/3`), `PARENT` (the program that started agx: a shell, a terminal tool, a script), `STARTED ON`, `NEXT` (the login of the next key request), `PIN`, `SINCE` (when `IN USE` last changed), `CONVERSATION` and `TITLE` (the conversation running in that process, when the agent lists its live sessions). `--json` has every field of every run, a stable part of the output any tool may read: `id`, `dir`, `agent`, `profile`, `home`, `folder`, `folder_short`, `label`, `pid` (left out when unknown), `tty`, `parent`, `env` (the `live.record_env` values), `conversation_id`, `conversation_title`, `start_login`, `chosen_login`, `in_use`, `in_use_at` (the agent's last key request), `in_use_since`, `in_use_text` (the `IN USE` cell), `key_at` (the last real key), `next`, `only`, `pin` (the `PIN` cell, `""` when none), `no_key` (why the last request got no key, in one line), `no_key_brief` (the same in a few words), `no_key_since`, `when_none_usable` (how that refusal was answered: `stop` or `keep`), `liveness` and `reason`.
 
 Each row is one run started with `--live-login`: the login it started on, the login it gets at its next refresh, the login in use, and whether its process is still alive:
 
 <!-- snippet: examples/acct-live-login/session.txt#list -->
 ```sh
 $ agx live list --agent claude
-RUN                   LABEL  FOLDER          PID  IN USE  LAST KEY  LIVENESS
-20261114-101500-k3x9  —      ~/projects/app  —    —       —         unknown
+RUN                   LABEL  FOLDER          PID  IN USE  PIN  LAST KEY  LIVENESS
+20261114-101500-k3x9  —      ~/projects/app  —    —       —    —         unknown
 
 $ agx live show --id 20261114-101500-k3x9
 run         20261114-101500-k3x9
@@ -85,11 +88,14 @@ Choose the login of a live run. The agent picks it up at its next key refresh (a
 | `--id` | the run id |
 | `--login` | the login to switch to; on a pool run, a member pins the run to it and the pool's name hands it back to the pool's rules |
 | `--start-login` | go back to the login the run started with (on a pool run, the pool) |
-| `--pool-only` | pin a pool run to this member with its caps enforced: it gets that member's key while the pool's rules allow it, and no key while they do not. The pool is `--login POOL` when given, the start login with `--start-login`, else the run's current pool |
+| `--pool-only` | pin a pool run to this member with its caps enforced: it gets that member's key while the pool's rules allow it, and no key while they do not. The pool is `--login POOL` when given, the start login with `--start-login`, else the run's current pool. A member whose last reading is over a cap now is refused (exit 1) unless `--allow-over-cap`. `--pool-only ''` removes the run's pin (and a `--pool-force`) and keeps its login |
+| `--allow-over-cap` | with `--pool-only`: pin the member even when its last reading is over a cap; agx warns, and the run gets no key until the member is under its caps |
 | `--pool-only-short` | with `--pool-only`: a lower 5-hour cap for that member, for this run only (never above its own) |
 | `--pool-only-week` | with `--pool-only`: a lower weekly cap for that member, for this run only (never above its own) |
 
-On a [pool](../guides/login-pool.md) run, `--login` or `--start-login` without `--pool-only` also ends a `--pool-force` and a `--pool-only` the run was started with: `--login auto` hands the run back to the pool's rules, and `--login MEMBER` is the pin that ignores caps. `agx live use --id RUN --pool-only alice` keeps the run on alice while she is under her caps ([Pin one account but keep its limits](../guides/login-pool.md#pin-one-account-but-keep-its-limits)); `agx live show` then adds `only  alice (caps enforced)` and, while she is over a cap, `in use  none (alice over cap: …)` (`--json`: `only`, `no_key`). `agx whoami` inside the session shows the login in use and the next one.
+On a [pool](../guides/login-pool.md) run, `--login`, `--start-login` or `--pool-only ''` without a member also ends a `--pool-force` and a `--pool-only` (with its `--pool-only-short` and `--pool-only-week`), whether set at launch or by an earlier `agx live use`: `--login auto` hands the run back to the pool's rules, `--pool-only ''` does the same on the login the run is on, and `--login MEMBER` is the pin that ignores caps. The last refusal (`no_key`) goes too; the next key request records its own. `agx live list` shows a pin in its `PIN` column.
+
+Pinning checks the member first, from the login-usage cache (no probe, cost R): a pin keeps the run on that one member, so a member over a cap now would leave the session with no key and every request of the agent failing. That is refused with the reading and the ways on (exit 1, nothing written): `agx: --pool-only erin: erin is over its cap now (5h is 55% (cap 50%); last reading 20s old), so the run would get no key and every request of its agent would fail`, with the hint to pin a member with room, raise the cap, or add `--allow-over-cap`. A member with no reading, or blocked for another reason (its status, `max_sessions`), is pinned with a warning, and its first key request decides with a fresh reading. `agx live use --id RUN --pool-only alice` keeps the run on alice while she is under her caps ([Pin one account but keep its limits](../guides/login-pool.md#pin-one-account-but-keep-its-limits)); `agx live show` then adds `only  alice (caps enforced)` and, while she is over a cap, `in use  none (alice over cap: …)` (`--json`: `only`, `no_key`). `agx whoami` inside the session shows the login in use and the next one.
 
 Pinning a pool run with `--pool-only` (from [`examples/acct-login-pool`](../../examples/acct-login-pool/README.md); erin is over her 5-hour cap):
 
@@ -118,6 +124,12 @@ in use:   carol
 next:     derek
 
 $ agx live use --id 20261119-095000-p7q2 --pool-only erin
+agx: --pool-only erin: erin is over its cap now (5h is 55% (cap 50%); last reading 20s old), so the run would get no key and every request of its agent would fail
+  pin a member with room (agx pool pick --id auto probes); raise the cap (agx login edit --id auto --pool-cap-short erin=PERCENT or --pool-cap-week erin=PERCENT); or add --allow-over-cap to pin it anyway
+[exit 1]
+
+$ agx live use --id 20261119-095000-p7q2 --pool-only erin --allow-over-cap
+agx: warning: pinned to erin over its cap (5h is 55% (cap 50%); last reading 20s old): the run gets no key until erin is under its caps
 run         20261119-095000-p7q2
 agent       claude
 profile     personal
@@ -144,6 +156,20 @@ no key:   erin over cap: 5h is 55% (cap 50%)
 
 $ agx live show --id 20261119-095000-p7q2 --json --field data.no_key
 erin over cap: 5h is 55% (cap 50%)
+
+$ agx live list --json --field data.0.pin
+erin (only)
+
+$ agx live use --id 20261119-095000-p7q2 --pool-only ''
+run         20261119-095000-p7q2
+agent       claude
+profile     personal
+folder      ~/projects/app
+started on  auto
+chosen      —
+next        auto
+in use      —
+liveness    unknown (process info unreadable: run.jsonc records no process id)
 
 $ agx live use --id 20261119-095000-p7q2 --login auto
 run         20261119-095000-p7q2
@@ -204,9 +230,10 @@ liveness      unknown (process info unreadable: run.jsonc records no process id)
 
 Pitfalls:
 
-- Give exactly one of `--login` and `--start-login` (exit 2).
+- Give `--login`, `--start-login`, `--pool-only MEMBER` or `--pool-only ''`; `--login` with `--start-login` is a conflict (exit 2), and `--pool-only ''` with `--pool-only-short` or `--pool-only-week` a usage error (exit 2).
+- A `--pool-only` member over a cap now is refused (exit 1) unless `--allow-over-cap`; see above.
 - The login must exist, serve the run's agent and be a token login (a key-helper login is refused).
-- A run whose agent has ended is refused (exit 1): nothing would read the choice.
+- A run whose agent has ended is refused (exit 1): nothing would read the choice. A Claude session moved to the background (`claude attach`) has not ended: agx follows it to its new process.
 - The switch applies at the next timed refresh (agx sets ten seconds) or right after Claude gets a rejected key, and the first request after a timed refresh may still use the old key; `in use` shows when the helper ran. See [when a switch applies](../guides/live-login.md#when-a-switch-applies).
 - Check the login first (`agx login check --id NAME --no-probe`): if it does not resolve, `agx credential` hands Claude no key (by default the placeholder below, so the session waits; with `when_none_usable: "keep"` it fails with one line, and Claude Code stops after three tries instead of falling back to another login). See [when the helper has no key](../guides/live-login.md#when-the-helper-has-no-key).
 

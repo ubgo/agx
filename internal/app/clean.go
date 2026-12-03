@@ -82,11 +82,15 @@ func (a *App) Clean(ctx context.Context, o CleanOptions) (CleanResult, error) {
 	if err != nil {
 		return res, apperr.Wrap(err, apperr.CodeIO, apperr.ClassFailure, "read "+a.paths.Runs+": "+err.Error())
 	}
+	if err := ctxErr(ctx); err != nil {
+		return res, err
+	}
+	lives := a.runsLiveness(ctx, folders)
 	for _, f := range folders {
 		if err := ctxErr(ctx); err != nil {
 			return res, err
 		}
-		l, reason := a.runLiveness(ctx, f)
+		l, reason := lives[f.ID].liveness, lives[f.ID].reason
 		r := CleanRun{ID: f.ID, Dir: f.Dir, Agent: f.Record.Agent, PID: f.Record.PID, Status: l.String(), Reason: reason, Action: CleanKeep}
 		if l == agentio.LivenessEnded {
 			r.Action = CleanDelete
@@ -107,13 +111,14 @@ func (a *App) Clean(ctx context.Context, o CleanOptions) (CleanResult, error) {
 	return res, nil
 }
 
-// runLiveness decides whether a run's agent still runs (spec 11) through
-// agentio's Host.ProcessAlive: the pid, the start time recorded in
+// processLiveness decides whether a run's recorded process still runs
+// (spec 11) through agentio's Host.ProcessAlive: the pid, the start time recorded in
 // run.jsonc and the AGX_RUN_ID entry of the process's start environment
 // (pid reuse, edge 48). A folder without run.jsonc is a launch that never
 // reached Commit; it counts as ended only once older than
-// neverStartedAge.
-func (a *App) runLiveness(ctx context.Context, f run.Folder) (agentio.Liveness, string) {
+// neverStartedAge. runsLiveness adds the follow of a live run to a new
+// process.
+func (a *App) processLiveness(ctx context.Context, f run.Folder) (agentio.Liveness, string) {
 	if f.RecordErr != nil || f.Record.PID == 0 {
 		if f.RecordErr == nil || errors.Is(f.RecordErr, fs.ErrNotExist) {
 			if st, err := os.Stat(f.Dir); err == nil && a.Now().Sub(st.ModTime()) > neverStartedAge {

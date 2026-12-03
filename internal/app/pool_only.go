@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -126,6 +127,61 @@ func isCapReason(r string) bool { return strings.Contains(r, capMarker) }
 
 // capMarker is how the pool's reasons name a cap ("week is 70% (cap 70%)").
 const capMarker = "(cap "
+
+// pinText is a run's pin as agx live list shows it: "alice (only)" for
+// a --pool-only pin, "bob (forced)" for a --pool-force; "" = none.
+func pinText(st live.State) string {
+	switch {
+	case st.PoolOnly != "":
+		return st.PoolOnly + " (only)"
+	case st.PoolForce != "":
+		return st.PoolForce + " (forced)"
+	}
+	return ""
+}
+
+// warnPinUnchecked is the warning code of a pin applied without a
+// usable reading, or over a cap with --allow-over-cap.
+const warnPinUnchecked = "pin-unchecked"
+
+// pinMemberCheck checks a new pin (agx live use --pool-only, a launch's
+// --pool-only) against the member's usage now, from the login-usage cache
+// of any age (cost R: no probe). A pin holds the run to that one member,
+// so a member over a cap now means no key at all: every request of the
+// agent fails until the member is under its caps again (on 2026-12-03 a
+// pin on a member at 54% of a 50% 5-hour cap stopped every pinned
+// session). That is refused with the reading and the ways on, unless
+// allow (--allow-over-cap), which applies it with a warning. A member
+// blocked for another reason (no reading, a status, max_sessions), or a
+// pick that fails as a whole, is unknown: the pin applies with a warning
+// and the run's first key request decides with a fresh reading.
+func (a *App) pinMemberCheck(ctx context.Context, poolName string, lg config.Login, only PoolOnly, model, runID string, allow bool) ([]report.Warning, error) {
+	rep, err := a.poolPick(ctx, poolName, lg, PoolPickOptions{Cached: true, Only: only, Model: model, RunID: runID})
+	if err == nil && rep.Selected != nil {
+		return nil, nil
+	}
+	m := only.Member
+	if len(rep.Candidates) != 1 {
+		why := "no reading"
+		if err != nil {
+			why = apperr.Text(err)
+		}
+		return []report.Warning{{Code: warnPinUnchecked, Message: fmt.Sprintf("pinned to %s without knowing its usage (%s); its first key request decides", m, why)}}, nil
+	}
+	c := rep.Candidates[0]
+	reasons := strings.Join(c.Reasons, "; ")
+	if c.AgeSeconds != nil {
+		reasons += "; last reading " + roundAge(time.Duration(*c.AgeSeconds)*time.Second) + " old"
+	}
+	if !slices.ContainsFunc(c.Reasons, isCapReason) {
+		return []report.Warning{{Code: warnPinUnchecked, Message: fmt.Sprintf("pinned to %s, which is not usable now (%s): the run gets no key while that holds", m, reasons)}}, nil
+	}
+	if allow {
+		return []report.Warning{{Code: warnPinUnchecked, Message: fmt.Sprintf("pinned to %s over its cap (%s): the run gets no key until %s is under its caps", m, reasons, m)}}, nil
+	}
+	return nil, apperr.Failure(apperr.CodeAutoPick, fmt.Sprintf("%s %s: %s is over its cap now (%s), so the run would get no key and every request of its agent would fail", flagPoolOnly, m, m, reasons)).
+		WithHint(fmt.Sprintf("pin a member with room (agx pool pick --id %s probes); raise the cap (agx login edit --id %s --pool-cap-short %s=PERCENT or --pool-cap-week %s=PERCENT); or add %s to pin it anyway", poolName, poolName, m, m, flagAllowOverCap))
+}
 
 // OnlyText is a pin as whoami, live show and the dry run print it:
 // "alice (caps enforced)".

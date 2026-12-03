@@ -58,13 +58,13 @@ The run folder also gets `live.jsonc`: the login the run started on, the login c
 
 ## Step 2: find the run
 
-In another terminal, `agx live list` shows every live run whose agent has not ended: its label, folder and process id, so you can tell which terminal it is, the login in use (`IN USE`), when a key was last handed out (`LAST KEY`) and its liveness. `--wide` adds the agent, profile, terminal, parent process, the login it started on and gets next (`STARTED ON`, `NEXT`), and the conversation with its title. Name a run when you start it, `agx run --login carol --live-login --label review`, or let your terminal tool set `AGX_RUN_LABEL`. `agx live show --id RUN` shows one run, ended or not.
+In another terminal, `agx live list` shows every live run whose agent has not ended: its label, folder and process id, so you can tell which terminal it is, the login in use (`IN USE`), a pool run's pinned member (`PIN`: `carol (only)`, `bob (forced)`), when a key was last handed out (`LAST KEY`) and its liveness (a session moved to Claude Code's background mode stays `alive`, under its new pid). `--wide` adds the agent, profile, terminal, parent process, the login it started on and gets next (`STARTED ON`, `NEXT`), and the conversation with its title. Name a run when you start it, `agx run --login carol --live-login --label review`, or let your terminal tool set `AGX_RUN_LABEL`. `agx live show --id RUN` shows one run, ended or not.
 
 <!-- snippet: examples/acct-live-login/session.txt#list -->
 ```sh
 $ agx live list --agent claude
-RUN                   LABEL  FOLDER          PID  IN USE  LAST KEY  LIVENESS
-20261114-101500-k3x9  —      ~/projects/app  —    —       —         unknown
+RUN                   LABEL  FOLDER          PID  IN USE  PIN  LAST KEY  LIVENESS
+20261114-101500-k3x9  —      ~/projects/app  —    —       —    —         unknown
 
 $ agx live show --id 20261114-101500-k3x9
 run         20261114-101500-k3x9
@@ -206,8 +206,9 @@ agx: --login and --start-login both choose the login; pick one
 - A one-off `--token-ref` is refused with `--live-login` (exit 125): `agx credential` could not fetch it again. Use a stored login.
 - Codex, Gemini CLI and pi are refused with their own reason (exit 125): they read their login once at start.
 - A raw `--settings` of your own is merged with the settings live login adds (one `--settings` reaches Claude, see [launch options, recipe 8](../launch-options.md#a-raw---settings-of-your-own)), so your hooks or theme and the helper both apply. A raw value that sets `apiKeyHelper` itself is two credential helpers in one command and is refused: `agx: raw --settings apiKeyHelper and --live-login both set the credential; pick one` (exit 125). Drop `apiKeyHelper` from your settings, or drop `--live-login`.
-- `agx live use` needs exactly one of `--login` and `--start-login` (exit 2 for both or neither). The login must exist, serve the run's agent and be a token login; a key-helper login is refused.
+- `agx live use` needs one of `--login`, `--start-login` and, on a pool run, `--pool-only MEMBER` or `--pool-only ''` (exit 2 for `--login` with `--start-login`, or for none). The login must exist, serve the run's agent and be a token login; a key-helper login is refused.
 - A run whose agent has ended is refused (`run RUN has ended; its login can no longer change`, exit 1); `agx clean --yes` removes ended run folders. An ended run no longer shows in `agx live list`.
+- Claude Code's background mode (`claude attach`) ends the process agx started and hosts the conversation in a new one, which keeps asking `agx credential` for keys. agx follows the run to that process (a later process of the same agent binary with the run's `AGX_RUN_ID` in its start environment), so the run stays `alive` with the new pid (`running as pid 4242; the agent moved there from pid 4100`), `agx live use` still switches it and `agx clean` keeps its folder. Before v0.4.25 such a run read `ended`, could not be switched, and `agx clean --yes` deleted the folder its key requests read. See [how liveness is decided](../commands/live.md#agx-live-list).
 - The switch takes effect at the agent's next key refresh or right after a rejected key, not at once, and the first request after a refresh may still use the old key ([When a switch applies](#when-a-switch-applies)); `in use` tells you when the helper ran.
 - Live login replaces the token variable with the helper, so the run's `CLAUDE_CODE_OAUTH_TOKEN` is not set. `agx run --dry-run` shows exactly what is set.
 

@@ -72,10 +72,17 @@ type LiveRun struct {
 	NoKeyBrief     string    `json:"no_key_brief,omitempty"`
 	NoKeySince     time.Time `json:"no_key_since,omitzero"`
 	WhenNoneUsable string    `json:"when_none_usable,omitempty"`
+	// Pin is the member every key of the run comes from, as agx live
+	// list shows it: "alice (only)" for a --pool-only pin, "bob
+	// (forced)" for a --pool-force; "" = none.
+	Pin string `json:"pin"`
 	// Liveness is alive, ended or unknown (agx clean's check); Reason
 	// says how it was decided.
 	Liveness string `json:"liveness"`
 	Reason   string `json:"reason"`
+	// Warnings go to stderr: a pin applied while the member's usage is
+	// unknown or over a cap (--allow-over-cap).
+	Warnings []report.Warning `json:"-"`
 }
 
 // folderShortMax bounds LiveRun.FolderShort, so the table stays readable.
@@ -92,6 +99,13 @@ type LiveUseOptions struct {
 	// PoolOnly pins a pool run to one member with its caps enforced
 	// (--pool-only, --pool-only-short, --pool-only-week).
 	PoolOnly PoolOnly
+	// ClearPin is --pool-only '' (the flag given empty): remove the run's
+	// pin and its force, keep its login.
+	ClearPin bool
+	// AllowOverCap pins the member even when its last reading is over a
+	// cap now (--allow-over-cap): the run then gets no key until it is
+	// under its caps again.
+	AllowOverCap bool
 }
 
 // Credential is what agx credential hands the agent: the token, printed
@@ -206,15 +220,23 @@ func (a *App) LiveShow(ctx context.Context, id string) (LiveRun, error) {
 //
 // --pool-only MEMBER pins a pool run to one member with its caps
 // enforced: the pool is --login POOL when given, else the run's current
-// pool (its chosen login, else its start login). Any other choice
-// (--login, --start-login without --pool-only) clears the pin, so
-// --login POOL hands the run back to the pool's rules.
+// pool (its chosen login, else its start login). A member whose last
+// usage reading is over a cap now is refused (pinMemberCheck): the run
+// would get no key at all, and every request of its agent would fail.
+// --allow-over-cap pins it anyway. Any other choice (--login,
+// --start-login without --pool-only, or an empty --pool-only alone) clears the
+// pin, its tighter caps and the run's --pool-force, so --login POOL
+// hands the run back to the pool's rules.
 func (a *App) LiveUse(ctx context.Context, o LiveUseOptions) (LiveRun, error) {
 	switch {
 	case o.Login != "" && o.StartLogin:
 		return LiveRun{}, apperr.Conflict("--login and --start-login both choose the login; pick one")
-	case o.Login == "" && !o.StartLogin && !o.PoolOnly.given():
-		return LiveRun{}, apperr.Usage("choose the login: --login NAME, --start-login or " + flagPoolOnly + " MEMBER")
+	case o.ClearPin && o.PoolOnly.Caps.Given():
+		return LiveRun{}, apperr.Usage(flagPoolOnly + " '' removes the pin; " + flagPoolOnlyShort + " and " + flagPoolOnlyWeek + " need " + flagPoolOnly + " NAME")
+	case o.AllowOverCap && o.PoolOnly.Member == "":
+		return LiveRun{}, apperr.Usage(flagAllowOverCap + " goes with " + flagPoolOnly + " NAME")
+	case o.Login == "" && !o.StartLogin && !o.PoolOnly.given() && !o.ClearPin:
+		return LiveRun{}, apperr.Usage("choose the login: --login NAME, --start-login, " + flagPoolOnly + " MEMBER or " + flagPoolOnly + " '' (remove the pin)")
 	}
 	f, st, err := a.liveFolder(o.ID)
 	if err != nil {
@@ -224,6 +246,11 @@ func (a *App) LiveUse(ctx context.Context, o LiveUseOptions) (LiveRun, error) {
 		return LiveRun{}, apperr.Failure(apperr.CodeNotFound, fmt.Sprintf("run %s has ended; its login can no longer change", f.ID)).WithHint("agx clean --yes")
 	}
 	chosen := o.Login
+	if o.ClearPin && o.Login == "" && !o.StartLogin {
+		// Only the pin goes: the run keeps the login it is on.
+		chosen = st.ChosenLogin
+	}
+	var warnings []report.Warning
 	if o.Login != "" || o.PoolOnly.given() {
 		cfg, err := a.Config()
 		if err != nil {
@@ -235,7 +262,12 @@ func (a *App) LiveUse(ctx context.Context, o LiveUseOptions) (LiveRun, error) {
 			}
 		}
 		if o.PoolOnly.given() {
-			if chosen, err = livePoolOnly(cfg.Config, st, o); err != nil {
+			var pin livePin
+			if pin, err = livePoolOnly(cfg.Config, st, o); err != nil {
+				return LiveRun{}, err
+			}
+			chosen = pin.chosen
+			if warnings, err = a.pinMemberCheck(ctx, pin.pool, pin.login, o.PoolOnly, st.Model, f.ID, o.AllowOverCap); err != nil {
 				return LiveRun{}, err
 			}
 		}
@@ -244,23 +276,38 @@ func (a *App) LiveUse(ctx context.Context, o LiveUseOptions) (LiveRun, error) {
 		s.ChosenLogin = chosen
 		s.ChosenAt = a.Now()
 		// A choice of the user's ends the run's --pool-force and its pin:
-		// pinning a member is the new choice, and --login POOL or
-		// --start-login hands the run back to the pool's own rules.
+		// pinning a member is the new choice, and --login POOL,
+		// --start-login or --pool-only '' hands the run back to the
+		// pool's own rules. The last refusal goes with them: it was the
+		// old choice's, and the next key request records its own.
 		s.PoolForce = ""
-		s.PoolOnly, s.PoolOnlyShort, s.PoolOnlyWeek, s.NoKey = o.PoolOnly.Member, o.PoolOnly.Caps.Short, o.PoolOnly.Caps.Week, ""
+		s.PoolOnly, s.PoolOnlyShort, s.PoolOnlyWeek = o.PoolOnly.Member, o.PoolOnly.Caps.Short, o.PoolOnly.Caps.Week
+		s.ClearNoKey()
 		return nil
 	})
 	if err != nil {
 		return LiveRun{}, liveErr(err)
 	}
-	return a.liveRun(ctx, f, st), nil
+	r := a.liveRun(ctx, f, st)
+	r.Warnings = warnings
+	return r, nil
+}
+
+// flagAllowOverCap is the flag that pins a member over its cap anyway.
+const flagAllowOverCap = "--allow-over-cap"
+
+// livePin is a checked agx live use --pool-only: the login to keep
+// chosen, and the pool (its name and login) the member is pinned in.
+type livePin struct {
+	chosen, pool string
+	login        config.Login
 }
 
 // livePoolOnly checks agx live use --pool-only and returns the chosen
-// login to keep: the pool is --login when given, the start login with
-// --start-login, else the run's current login (chosen, else start); it
-// must be a pool of the run's agent with MEMBER in it.
-func livePoolOnly(c config.Config, st live.State, o LiveUseOptions) (string, error) {
+// login to keep and the pool: the pool is --login when given, the start
+// login with --start-login, else the run's current login (chosen, else
+// start); it must be a pool of the run's agent with MEMBER in it.
+func livePoolOnly(c config.Config, st live.State, o LiveUseOptions) (livePin, error) {
 	name, chosen := st.Want(), st.ChosenLogin
 	switch {
 	case o.Login != "":
@@ -270,16 +317,16 @@ func livePoolOnly(c config.Config, st live.State, o LiveUseOptions) (string, err
 	}
 	lg, err := liveLogin(c, name, st.Agent)
 	if err != nil {
-		return "", err
+		return livePin{}, err
 	}
 	if lg.Kind != config.KindPool {
-		return "", errNotPoolOnly("login " + name + " is " + lg.Kind)
+		return livePin{}, errNotPoolOnly("login " + name + " is " + lg.Kind)
 	}
 	rules, _ := lg.Pool.Rules() // the config loaded, so it parses
 	if err := checkPoolOnly(name, lg.Pool, rules, o.PoolOnly, "", true); err != nil {
-		return "", err
+		return livePin{}, err
 	}
-	return chosen, nil
+	return livePin{chosen: chosen, pool: name, login: lg}, nil
 }
 
 // Credential is the hidden agx credential (spec 10): it finds its run by
@@ -539,8 +586,7 @@ func (a *App) liveFolder(runID string) (run.Folder, live.State, error) {
 
 // liveRun assembles the printable row of a live run.
 func (a *App) liveRun(ctx context.Context, f run.Folder, st live.State) LiveRun {
-	l, reason := a.runLiveness(ctx, f)
-	return a.liveRunOf(f, st, runLive{l, reason}, a.newConvLookup())
+	return a.liveRunOf(f, st, a.runsLiveness(ctx, []run.Folder{f})[f.ID], a.newConvLookup())
 }
 
 // liveRunOf is a run's live view with its liveness already decided.
@@ -551,12 +597,16 @@ func (a *App) liveRunOf(f run.Folder, st live.State, rl runLive, convs *convLook
 		FolderShort: shortPath(a.tilde(f.Record.Folder), folderShortMax),
 		Label:       f.Record.Label, PID: f.Record.PID, TTY: f.Record.TTY, Parent: f.Record.Parent, Env: f.Record.Env,
 		StartLogin: st.StartLogin, ChosenLogin: st.ChosenLogin, InUse: st.InUse, InUseAt: st.InUseAt, InUseSince: st.InUseSince,
-		InUseText: InUseText(st, a.Now()), KeyAt: st.KeyAt, Next: st.Want(), Only: st.PoolOnly,
+		InUseText: InUseText(st, a.Now()), KeyAt: st.KeyAt, Next: st.Want(), Only: st.PoolOnly, Pin: pinText(st),
 		NoKey: st.NoKey, NoKeyBrief: st.NoKeyBrief, NoKeySince: st.NoKeySince, WhenNoneUsable: st.WhenNoneUsable,
 		Liveness: l.String(), Reason: reason,
 	}
+	if rl.pid != 0 {
+		// The agent moved to another process (followRuns): show that one.
+		r.PID = rl.pid
+	}
 	if l != agentio.LivenessEnded {
-		r.ConversationID, r.ConversationTitle = convs.find(agentio.ID(st.Agent), f.Record.Home, f.Record.PID)
+		r.ConversationID, r.ConversationTitle = convs.find(agentio.ID(st.Agent), f.Record.Home, r.PID)
 	}
 	return r
 }

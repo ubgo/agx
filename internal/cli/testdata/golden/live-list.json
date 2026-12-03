@@ -22,6 +22,7 @@
       "in_use": "",
       "in_use_text": "",
       "next": "carol",
+      "pin": "",
       "liveness": "alive",
       "reason": "running"
     }

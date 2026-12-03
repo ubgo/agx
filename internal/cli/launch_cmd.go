@@ -45,6 +45,7 @@ func addLaunchFlags(cmd *cobra.Command, o *app.LaunchOptions, withDir bool) {
 	f.BoolVar(&o.AllowAPIKey, "allow-api-key", false, "start even when an oauth-token login's token is an API key (billed per use)")
 	f.StringVar(&o.PoolForce, "pool-force", "", "on a pool login: every key of this run comes from this member, over the pool's rules")
 	addPoolOnlyFlags(f, &o.PoolOnly, "on a pool login: every key of this run comes from this member while its caps allow, else no key (never another member)", "this run")
+	f.BoolVar(&o.AllowOverCap, "allow-over-cap", false, "with --pool-only: pin the member even when its last reading is over a cap (the run gets no key until it is under)")
 	f.BoolVar(&o.DryRun, "dry-run", false, "print every decision with its source; start nothing")
 	f.BoolVar(&o.ResolvedSecrets, "resolved-secrets", false, "with --dry-run: resolve references (cost X) and say resolved or why not")
 	f.StringVar(&o.PlanFile, "plan-file", "", "write the launch plan for the shell layer instead of starting")

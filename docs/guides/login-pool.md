@@ -16,7 +16,7 @@ Nothing changes for anyone without a `pool` login: plain logins, an `api-key-hel
 | one member for every key of every run, until you clear it | `agx login edit --id auto --pool-force carol` (clear: `--pool-force ''`) | every pool run, from its next key |
 | a running session pinned to one member | `agx live use --id RUN --login carol` | that run |
 | a pinned session back on the pool's rules | `agx live use --id RUN --login auto` (or `--start-login`) | that run |
-| a running session kept on one member, caps enforced | `agx live use --id RUN --pool-only carol` (clear: `--login auto`) | that run |
+| a running session kept on one member, caps enforced | `agx live use --id RUN --pool-only carol` (clear: `--pool-only ''` or `--login auto`) | that run |
 | the pool for this terminal | `AGX_LOGIN=auto` or `AGX_LOGIN_CLAUDE=auto`, like any login | this terminal |
 | what `pool pick` and `login token` would do with a force | `--pool-force carol` on either | one call |
 | what `pool pick` and `login token` would do with a pin | `--pool-only carol` on either | one call |
@@ -361,7 +361,7 @@ agx reads `config.jsonc` on every key request, so a change applies from the next
 
 - Force one member for every session: `agx login edit --id auto --pool-force alice` (back with `--pool-force ''`). Every rule is ignored, even a member at its limit; the rules it breaks are warnings.
 - Force one member for one run only: `agx live use --id RUN --login alice` (back to the pool with `agx live use --id RUN --start-login`).
-- Keep one run on one member within its caps: `agx live use --id RUN --pool-only alice` (add `--pool-only-week N` for a stricter cap; back with `--login auto`). See [Pin one account but keep its limits](#pin-one-account-but-keep-its-limits).
+- Keep one run on one member within its caps: `agx live use --id RUN --pool-only alice` (add `--pool-only-week N` for a stricter cap; remove the pin with `--pool-only ''`, or go back with `--login auto`; a member over a cap now is refused unless `--allow-over-cap`). See [Pin one account but keep its limits](#pin-one-account-but-keep-its-limits).
 - Leave a member out: `agx login edit --id auto --pool-disable derek` (back with `--pool-enable derek`). It is not probed any more.
 - Any cap, list or window change: `agx login edit --id auto --pool-cap-short NAME=N`, `--pool-cap-week NAME=N`, `--pool-default-short N`, `--pool-default-week N`, `--pool-short-cutoff N`, `--pool-borrow-window 24h`, `--pool-usage-max-age 30s`, `--pool-key-ttl 30s`, `--pool-own`/`--pool-shared` (an empty value puts a key back to its default). Add `--dry-run` to see the change first.
 
@@ -375,8 +375,11 @@ Sometimes a session must stay on one account, say a teammate's carol, but must n
 agx run --login auto --pool-only carol                        # carol, within her caps
 agx run --login auto --pool-only carol --pool-only-week 50    # and a stricter weekly cap for this run
 agx live use --id RUN --pool-only carol                        # the same for a session already running
+agx live use --id RUN --pool-only ''                           # remove the pin, keep the run's login
 agx live use --id RUN --login auto                             # back to the pool's rules
 ```
+
+A pin is checked before it is applied, from the login-usage cache (no probe): carol over one of her caps now means the run would get no key at all, so `agx run --pool-only carol` and `agx live use --pool-only carol` refuse it with her reading (`carol is over its cap now (week is 72% (cap 70%); last reading 40s old)`) and the ways on: pin a member with room, raise her cap, or add `--allow-over-cap` to pin her anyway (agx then warns, and the session waits until she is under). With no reading for her yet the pin applies with a warning. `agx live list` shows every run's pin in its `PIN` column (`carol (only)`, `bob (forced)` for a `--pool-force`), and `--pool-only ''`, `--login` or `--start-login` removes it.
 
 `--pool-only-short N` and `--pool-only-week N` lower the member's caps for that run only; they never raise one (`--pool-only-week 80 is above carol's week cap 70; it may only lower it`, exit 2, or 125 from a launch). To lift a cap, change the pool (`agx login edit --id auto --pool-cap-week carol=80`). The name must be a member of the pool, and a disabled member is refused at launch: it would never get a key.
 
@@ -423,7 +426,7 @@ $ agx run --login auto --pool-only derek --dry-run --quiet --json --field data.l
 derek
 ```
 
-A running session pinned live, from the example: derek first, then erin, who is over her 5-hour cap, so the next key request gets no key and whoami says why; `--login auto` hands the run back to the pool:
+A running session pinned live, from the example: derek first, then erin, who is over her 5-hour cap, so the pin is refused until `--allow-over-cap`; then the next key request gets no key and whoami says why; `--pool-only ''` removes the pin and `--login auto` hands the run back to the pool:
 
 <!-- snippet: examples/acct-login-pool/session.txt#live-only -->
 ```sh
@@ -450,6 +453,12 @@ in use:   carol
 next:     derek
 
 $ agx live use --id 20261119-095000-p7q2 --pool-only erin
+agx: --pool-only erin: erin is over its cap now (5h is 55% (cap 50%); last reading 20s old), so the run would get no key and every request of its agent would fail
+  pin a member with room (agx pool pick --id auto probes); raise the cap (agx login edit --id auto --pool-cap-short erin=PERCENT or --pool-cap-week erin=PERCENT); or add --allow-over-cap to pin it anyway
+[exit 1]
+
+$ agx live use --id 20261119-095000-p7q2 --pool-only erin --allow-over-cap
+agx: warning: pinned to erin over its cap (5h is 55% (cap 50%); last reading 20s old): the run gets no key until erin is under its caps
 run         20261119-095000-p7q2
 agent       claude
 profile     personal
@@ -476,6 +485,20 @@ no key:   erin over cap: 5h is 55% (cap 50%)
 
 $ agx live show --id 20261119-095000-p7q2 --json --field data.no_key
 erin over cap: 5h is 55% (cap 50%)
+
+$ agx live list --json --field data.0.pin
+erin (only)
+
+$ agx live use --id 20261119-095000-p7q2 --pool-only ''
+run         20261119-095000-p7q2
+agent       claude
+profile     personal
+folder      ~/projects/app
+started on  auto
+chosen      —
+next        auto
+in use      —
+liveness    unknown (process info unreadable: run.jsonc records no process id)
 
 $ agx live use --id 20261119-095000-p7q2 --login auto
 run         20261119-095000-p7q2
@@ -664,7 +687,8 @@ To make this rare, give your own members caps a little under 100 (95 and 98), so
 | Nothing usable | the session waits: Claude's requests fail authentication (`agx-no-account-usable`), the status line reads `pool auto: none (all over caps) since 10:52` | the helper hands out a placeholder so no account goes past its caps (`when_none_usable: "stop"`) | wait, or `agx pool pick --id auto` shows why; raise a cap or force a member if you must go on; type `continue` if Claude gave up ([more](pool-rules.md#when-no-account-is-usable)) |
 | Sessions over a cap keep running | a member past 100% of its 5-hour window, sessions still on it | `when_none_usable: "keep"` (or agx before v0.4.23): Claude reuses its old key when the helper fails | `agx pool show --id auto` shows `when_none_usable`; set it to `stop` |
 | Forced member at its limit | every request is a 429 | force ignores every rule | clear it: `agx login edit --id auto --pool-force ''` |
-| A pinned session stops | the session waits; `! agx whoami` shows `in use:  none (carol over cap) since …` | `--pool-only` never goes over a cap and never switches | wait for it to fall under the cap, or hand the run back: `agx live use --id RUN --login auto` |
+| A pinned session stops | the session waits; `! agx whoami` shows `in use:  none (carol over cap) since …` | `--pool-only` never goes over a cap and never switches | wait for it to fall under the cap, or hand the run back: `agx live use --id RUN --pool-only ''` (or `--login auto`) |
+| A pin is refused | `agx: --pool-only carol: carol is over its cap now (…)` | the member is over a cap now, so the run would get no key | pin a member with room, raise her cap, or add `--allow-over-cap` |
 | A teammate's account is picked before yours | `Use: carol (shared)` while yours have room | her weekly quota expires within the window; yours can wait | intended; `"shared_borrow_window": "0s"` borrows only when none of yours is usable |
 | A member skipped for one model only | `skip: fable week is 99% (cap 98%)` for a Fable session, picked for an Opus one | a per-model weekly window applies to its own model | intended; `agx pool pick --model opus` shows the other model's view |
 | A per-model limit not seen | a Fable session gets 429s from an account with all-models room | the probe asked with another model, so the Fable window was not reported | run with `--model fable` (or set it in the profile or `/model`), or set `probe_models` |
