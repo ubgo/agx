@@ -241,7 +241,7 @@ const warnNoKey = "no-key"
 // runs apart (label, folder, process) and what each is on now.
 var liveColumns = []render.Column{
 	{Header: "RUN", Key: "id"}, {Header: "LABEL", Key: "label"}, {Header: "FOLDER", Key: "folder_short"},
-	{Header: "PID", Key: "pid"}, {Header: "IN USE", Key: "in_use_text"}, {Header: "LAST KEY", Key: "key_at"},
+	{Header: "PID", Key: "pid"}, {Header: "IN USE", Key: "in_use_text"}, {Header: "PIN", Key: "pin"}, {Header: "LAST KEY", Key: "key_at"},
 	{Header: "LIVENESS", Key: "liveness", Tone: livenessTones},
 }
 
@@ -249,7 +249,7 @@ var liveColumns = []render.Column{
 var liveWideColumns = []render.Column{
 	{Header: "RUN", Key: "id"}, {Header: "LABEL", Key: "label"}, {Header: "AGENT", Key: "agent"}, {Header: "PROFILE", Key: "profile"},
 	{Header: "FOLDER", Key: "folder_short"}, {Header: "PID", Key: "pid"}, {Header: "TTY", Key: "tty"}, {Header: "PARENT", Key: "parent"},
-	{Header: "STARTED ON", Key: "start_login"}, {Header: "NEXT", Key: "next"}, {Header: "IN USE", Key: "in_use_text"},
+	{Header: "STARTED ON", Key: "start_login"}, {Header: "NEXT", Key: "next"}, {Header: "PIN", Key: "pin"}, {Header: "IN USE", Key: "in_use_text"},
 	{Header: "SINCE", Key: "in_use_since"}, {Header: "LAST KEY", Key: "key_at"}, {Header: "LIVENESS", Key: "liveness", Tone: livenessTones},
 	{Header: "CONVERSATION", Key: "conversation_id"}, {Header: "TITLE", Key: "conversation_title", Wrap: true},
 }
@@ -257,7 +257,7 @@ var liveWideColumns = []render.Column{
 // liveFields are the --field paths of one live run.
 var liveFields = []string{"id", "dir", "agent", "profile", "home", "folder", "folder_short", "label", "pid", "tty", "parent", "env",
 	"conversation_id", "conversation_title", "start_login", "chosen_login", "in_use", "in_use_at", "in_use_since", "in_use_text", "key_at",
-	"next", "only", "no_key", "no_key_brief", "no_key_since", "when_none_usable", "liveness", "reason"}
+	"next", "only", "pin", "no_key", "no_key_brief", "no_key_since", "when_none_usable", "liveness", "reason"}
 
 // prefixed returns each key with prefix ("data.*." + "id").
 func prefixed(prefix string, keys []string) []string {
@@ -305,18 +305,22 @@ func (c *cliCtx) liveCmd() *cobra.Command {
 	var uo app.LiveUseOptions
 	use := c.newCmd("use", "Choose the login of a live run", CostWrite,
 		func(cmd *cobra.Command, args []string) (render.Output, error) {
+			uo.ClearPin = cmd.Flags().Changed(flagPoolOnly) && uo.PoolOnly.Member == ""
 			r, err := c.App().LiveUse(cmd.Context(), uo)
 			if err != nil {
 				return render.Output{}, err
 			}
-			return liveOutput(r)
+			out, err := liveOutput(r)
+			out.Warnings = r.Warnings
+			return out, err
 		})
-	use.Example = "  agx live use --id 20261114-101500-k3x9 --login alice\n  agx live use --id 20261114-101500-k3x9 --start-login\n  agx live use --id 20261114-101500-k3x9 --pool-only alice\n  agx live use --id 20261114-101500-k3x9 --login auto"
+	use.Example = "  agx live use --id 20261114-101500-k3x9 --login alice\n  agx live use --id 20261114-101500-k3x9 --start-login\n  agx live use --id 20261114-101500-k3x9 --pool-only alice\n  agx live use --id 20261114-101500-k3x9 --pool-only ''\n  agx live use --id 20261114-101500-k3x9 --login auto"
 	uf := use.Flags()
 	uf.StringVar(&uo.ID, "id", "", "the run id")
 	uf.StringVar(&uo.Login, "login", "", "the login the agent gets at its next refresh")
 	uf.BoolVar(&uo.StartLogin, "start-login", false, "back to the login the run started with")
-	addPoolOnlyFlags(uf, &uo.PoolOnly, "pin a pool run to this member with its caps enforced (--login clears it)", "this run")
+	addPoolOnlyFlags(uf, &uo.PoolOnly, "pin a pool run to this member with its caps enforced; '' removes the pin (so do --login and --start-login)", "this run")
+	uf.BoolVar(&uo.AllowOverCap, "allow-over-cap", false, "with --pool-only: pin the member even when its last reading is over a cap (the run gets no key until it is under)")
 	fields(use, prefixed("data.", liveFields)...)
 
 	return group("live", "Running sessions started with --live-login", list, show, use)

@@ -4,11 +4,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ubgo/agx/internal/apperr"
+	"github.com/ubgo/agx/internal/report"
 	"github.com/ubgo/agx/internal/run"
 	"github.com/ubgo/agx/live"
 	"github.com/ubgo/agx/pool"
@@ -199,9 +201,27 @@ func TestPoolOnlyDryRun(t *testing.T) {
 	if p.Live.PoolOnly != "alice" || p.Live.PoolOnlyWeek == nil || *p.Live.PoolOnlyWeek != 90 || p.Live.PoolOnlyShort != nil {
 		t.Errorf("live %+v", p.Live)
 	}
-	p, _ = dryRun(t, a, func(o *LaunchOptions) {
+	// derek is over the pin's 5h cap now: the launch is refused (it
+	// would get no key), unless --allow-over-cap, which warns.
+	_, err = dryRun(t, a, func(o *LaunchOptions) {
 		o.Login, o.PoolOnly = "auto", PoolOnly{Member: "derek", Caps: pool.Tighter{Short: pct(40)}}
 	})
+	if e := apperr.As(err); err == nil || e.Code != apperr.CodeAutoPick ||
+		!strings.Contains(e.Message, "--pool-only derek: derek is over its cap now (5h is 60% (cap 40%); last reading 0s old)") ||
+		!strings.Contains(e.Hint, "--allow-over-cap") {
+		t.Fatalf("over-cap pin: %v", err)
+	}
+	p, err = dryRun(t, a, func(o *LaunchOptions) {
+		o.Login, o.PoolOnly, o.AllowOverCap = "auto", PoolOnly{Member: "derek", Caps: pool.Tighter{Short: pct(40)}}, true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(p.Warnings, func(w report.Warning) bool {
+		return w.Code == warnPinUnchecked && strings.Contains(w.Message, "pinned to derek over its cap")
+	}) {
+		t.Errorf("warnings %+v", p.Warnings)
+	}
 	notes = decisionValues(p)
 	for _, want := range []string{
 		"pool derek 5h cap 40% [--pool-only-short]",
@@ -443,8 +463,22 @@ func TestPoolOnlyCredentialFlow(t *testing.T) {
 		}
 	})
 	t.Run("a tighter cap set live blocks below the configured cap", func(t *testing.T) {
-		if _, err := fl.m.app(t).LiveUse(context.Background(), LiveUseOptions{ID: fl.run, PoolOnly: PoolOnly{Member: "ivan", Caps: pool.Tighter{Week: pct(40)}}}); err != nil {
+		// ivan is at 40% of a 40% cap now: the pin is refused, so the
+		// run keeps its key; --allow-over-cap applies it with a warning.
+		o := LiveUseOptions{ID: fl.run, PoolOnly: PoolOnly{Member: "ivan", Caps: pool.Tighter{Week: pct(40)}}}
+		if _, err := fl.m.app(t).LiveUse(context.Background(), o); err == nil || !strings.Contains(err.Error(), "ivan is over its cap now (week is 40% (cap 40%)") {
+			t.Fatalf("over-cap pin applied: %v", err)
+		}
+		if st := state(); st.PoolOnlyWeek != nil {
+			t.Errorf("refused pin written: %+v", st)
+		}
+		o.AllowOverCap = true
+		lr, err := fl.m.app(t).LiveUse(context.Background(), o)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if len(lr.Warnings) != 1 || lr.Warnings[0].Code != warnPinUnchecked {
+			t.Errorf("warnings %+v", lr.Warnings)
 		}
 		r := fl.helper()
 		if r.code != 0 || r.token != NoKeyPlaceholder || r.refused != "ivan: week is 40% (cap 40%)" {

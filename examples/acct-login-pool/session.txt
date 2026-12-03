@@ -454,6 +454,12 @@ in use:   carol
 next:     derek
 
 $ agx live use --id 20261119-095000-p7q2 --pool-only erin
+agx: --pool-only erin: erin is over its cap now (5h is 55% (cap 50%); last reading 20s old), so the run would get no key and every request of its agent would fail
+  pin a member with room (agx pool pick --id auto probes); raise the cap (agx login edit --id auto --pool-cap-short erin=PERCENT or --pool-cap-week erin=PERCENT); or add --allow-over-cap to pin it anyway
+[exit 1]
+
+$ agx live use --id 20261119-095000-p7q2 --pool-only erin --allow-over-cap
+agx: warning: pinned to erin over its cap (5h is 55% (cap 50%); last reading 20s old): the run gets no key until erin is under its caps
 run         20261119-095000-p7q2
 agent       claude
 profile     personal
@@ -480,6 +486,20 @@ no key:   erin over cap: 5h is 55% (cap 50%)
 
 $ agx live show --id 20261119-095000-p7q2 --json --field data.no_key
 erin over cap: 5h is 55% (cap 50%)
+
+$ agx live list --json --field data.0.pin
+erin (only)
+
+$ agx live use --id 20261119-095000-p7q2 --pool-only ''
+run         20261119-095000-p7q2
+agent       claude
+profile     personal
+folder      ~/projects/app
+started on  auto
+chosen      —
+next        auto
+in use      —
+liveness    unknown (process info unreadable: run.jsonc records no process id)
 
 $ agx live use --id 20261119-095000-p7q2 --login auto
 run         20261119-095000-p7q2

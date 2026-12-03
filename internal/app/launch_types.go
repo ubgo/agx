@@ -70,8 +70,13 @@ type LaunchOptions struct {
 	// PoolOnly is --pool-only (with --pool-only-short / --pool-only-week):
 	// on a pool login, the member every key request of this run gets
 	// while the pool's rules allow, and no key otherwise (kept in
-	// live.jsonc; agx live use --login clears it).
+	// live.jsonc; agx live use --login, --start-login or --pool-only ''
+	// clears it).
 	PoolOnly PoolOnly
+	// AllowOverCap is --allow-over-cap: start with PoolOnly although the
+	// member's last reading is over a cap (pinMemberCheck); the run gets
+	// no key until it is under its caps again.
+	AllowOverCap bool
 	// DryRun prints the plan and starts nothing; ResolvedSecrets also
 	// resolves references (cost X) and reports "resolved" or the error.
 	DryRun          bool

@@ -25,8 +25,8 @@ note      installed Claude Code version unknown; flags not checked
 #: The run folder ~/.agx/runs/20261114-101500-k3x9 stands in for a session started with agx run --profile work, still running in another terminal.
 #region list
 $ agx live list --agent claude
-RUN                   LABEL  FOLDER          PID  IN USE  LAST KEY  LIVENESS
-20261114-101500-k3x9  —      ~/projects/app  —    —       —         unknown
+RUN                   LABEL  FOLDER          PID  IN USE  PIN  LAST KEY  LIVENESS
+20261114-101500-k3x9  —      ~/projects/app  —    —       —    —         unknown
 
 $ agx live show --id 20261114-101500-k3x9
 run         20261114-101500-k3x9

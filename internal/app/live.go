@@ -115,6 +115,14 @@ func (a *App) livePlan(ctx context.Context, o LaunchOptions, res resolve.Result,
 			return nil, err
 		}
 		p.Live.PoolOnly, p.Live.PoolOnlyShort, p.Live.PoolOnlyWeek = o.PoolOnly.Member, o.PoolOnly.Caps.Short, o.PoolOnly.Caps.Week
+		warnings, err := a.pinMemberCheck(ctx, res.Login.Name, res.Login.Login, o.PoolOnly, p.Live.Model, "", o.AllowOverCap)
+		if err != nil {
+			return nil, err
+		}
+		p.Warnings = append(p.Warnings, warnings...)
+	}
+	if o.AllowOverCap && !o.PoolOnly.given() {
+		return nil, apperr.Usage(flagAllowOverCap + " goes with " + flagPoolOnly + " NAME")
 	}
 	if isPool && o.PoolForce != "" {
 		cfg, err := a.Config()

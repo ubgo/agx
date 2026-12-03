@@ -74,7 +74,8 @@ type State struct {
 	PoolForce string `json:"pool_force,omitempty"`
 	// PoolOnly is the member a pool run is pinned to with its caps
 	// enforced (--pool-only): every key request gets it while the pool's
-	// rules allow, and no key otherwise. agx live use --login clears it.
+	// rules allow, and no key otherwise. agx live use --login,
+	// --start-login and --pool-only '' clear it with its caps.
 	PoolOnly string `json:"pool_only,omitempty"`
 	// PoolOnlyShort and PoolOnlyWeek are the pin's tighter caps for this
 	// run (--pool-only-short, --pool-only-week); nil = the configured cap.
@@ -121,6 +122,12 @@ func (s *State) SetInUse(login string, now time.Time) {
 		s.InUseSince = now
 	}
 	s.InUse, s.InUseAt, s.KeyAt = login, now, now
+	s.ClearNoKey()
+}
+
+// ClearNoKey forgets the last refusal (agx live use: a new choice makes
+// it the old choice's; the next key request records its own).
+func (s *State) ClearNoKey() {
 	s.NoKey, s.NoKeyBrief, s.NoKeySince, s.WhenNoneUsable = "", "", time.Time{}, ""
 }
 

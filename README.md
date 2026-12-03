@@ -64,10 +64,10 @@ Prebuilt binaries (macOS and Linux on amd64 and arm64, Windows on amd64) are on 
 
 ```sh
 # macOS on Apple Silicon: swap darwin_arm64 for darwin_amd64, linux_amd64 or linux_arm64
-curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.24/agx_v0.4.24_darwin_arm64.tar.gz
-curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.24/checksums.txt
+curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.25/agx_v0.4.25_darwin_arm64.tar.gz
+curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.25/checksums.txt
 shasum -a 256 -c checksums.txt --ignore-missing
-tar -xzf agx_v0.4.24_darwin_arm64.tar.gz agx && sudo mv agx /usr/local/bin/
+tar -xzf agx_v0.4.25_darwin_arm64.tar.gz agx && sudo mv agx /usr/local/bin/
 agx version
 ```
 
@@ -216,7 +216,7 @@ Every command takes named flags only; a bare `agx`, or a bare group such as `agx
 | [`agx usage`](docs/commands/usage.md#agx-usage) | Plan usage, one row per configured home |
 | [`agx conversation`](docs/commands/conversation.md) | Conversations stored in agent homes: list, show, move |
 | [`agx session`](docs/commands/conversation.md#agx-session-list) | Session folders made by `agx new`: list, clean, promote |
-| [`agx live`](docs/commands/live.md) | Running live and pool sessions: list (label, folder, pid, account in use, last key; `--wide` for terminal and conversation), show, switch the login, pin a pool member with `--pool-only`; `agx statusline` for the agent's status line |
+| [`agx live`](docs/commands/live.md) | Running live and pool sessions: list (label, folder, pid, account in use, pin, last key; `--wide` for terminal and conversation), show, switch the login, pin a pool member with `--pool-only` (refused while it is over a cap; `--pool-only ''` removes the pin); `agx statusline` for the agent's status line |
 | [`agx profile`](docs/commands/profile.md) | Profiles, a name for one home plus launch defaults: list, show, add, import, edit, remove, use |
 | [`agx login`](docs/commands/login.md) | Logins, what a launch authenticates with: list, show, add, edit, remove, use, check, token |
 | [`agx pool`](docs/commands/pool.md) | Login pools: list, show their settings, pick (which member a pool uses now, and why; `--pool-only NAME` for one pinned member), preset (a named set of rule values), prune (remove overrides that have ended) |

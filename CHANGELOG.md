@@ -2,6 +2,27 @@
 
 All notable changes to agx are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and agx uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.25] - 2026-12-03
+
+Use case: you run many Claude sessions on one login pool and want to move them all onto one teammate's account for a while, keeping the caps you agreed with them, then hand them back. Pinning 18 sessions with `agx live use --pool-only alice` while alice was already over her 5-hour cap stopped every one of them: a pin never moves to another member, so each key request got no key and Claude failed every request. Getting the sessions back was not obvious either: `agx live list` did not show which runs were pinned, `--pool-only ''` was refused, and sessions moved to Claude Code's background mode (`claude attach`) read `ended`, so `agx live use` refused to switch them at all. Now a pin on a member over its cap is refused before anything changes, `agx live list` shows each run's pin, `--pool-only ''` removes one, and a session in background mode stays a live run that can be switched.
+
+### Fixed
+
+- A Claude session moved to Claude Code's background mode (`claude attach`) was reported `ended`: background mode ends the process agx started and hosts the conversation in a new process (`claude.exe --session-id …` under `--bg-pty-host`), which keeps asking `agx credential` for keys. agx then refused `agx live use` on it (`run RUN has ended`), left it out of `agx live list` and of a pool's session count (`max_sessions`), `agx doctor` listed it as ended, and `agx clean --yes` deleted its run folder, after which every key request of that session failed. agx now follows a live run whose recorded process ended to a later process of the same agent binary whose start environment carries the run's `AGX_RUN_ID`: the run is `alive` with the reason `running as pid 4242; the agent moved there from pid 4100`, and `agx live list` shows that pid and finds its conversation. One process-table read and one environment read for every such run; a shell or server left behind with the variable, or a process older than the run, is not followed; where environments cannot be read (Windows) nothing is followed.
+- `agx live use` cleared a run's refusal message (`no_key`) on a new choice but kept `no_key_brief`, `no_key_since` and `when_none_usable`, so `--json` still described the old choice's refusal. All four go now.
+- `docs/guides/run-folders.md` named the liveness of a running agent `running`; it is `alive` (`running` is its reason).
+
+### Changed
+
+- `agx live use --pool-only MEMBER` and a launch's `--pool-only MEMBER` (`agx run`, `new`, `resume`) check the member's usage first, from the login-usage cache (no probe, cost R). A member over one of its caps now (with the run's `--pool-only-short` / `--pool-only-week`) is refused with its reading and the ways on, and nothing is written: `agx: --pool-only alice: alice is over its cap now (5h is 54% (cap 50%); last reading 20s old), so the run would get no key and every request of its agent would fail`, hint: pin a member with room, raise the cap, or add `--allow-over-cap` (exit 1 from `live use`, 125 from a launch). A member with no reading, or blocked for another reason (status, `max_sessions`), is pinned with a warning; its first key request decides with a fresh reading.
+- `agx live list` has a `PIN` column (also in `--wide`, and `pin` in `--json`): `alice (only)` for a `--pool-only` pin, `bob (forced)` for a run's `--pool-force`, `—` when the pool's rules pick. A pinned run used to look like any other there.
+
+### Added
+
+- `--allow-over-cap` on `agx live use`, `agx run`, `agx new` and `agx resume`, with `--pool-only`: pin the member even though it is over a cap now; agx warns and the session waits for a key until the member is under its caps.
+- `agx live use --id RUN --pool-only ''` removes a run's pin (with its tighter caps and any `--pool-force`) and keeps the login it is on. `--login` and `--start-login` keep removing it, as before; the usage error without a choice now names `--pool-only ''`.
+- Tests: the owner's sequence (pin, then `--login auto`), `--start-login` and `--pool-only ''` each clearing the pin, its caps, a launch-time `--pool-force` and the refusal fields; the `PIN` column; refusing an over-cap pin on `live use` and at launch, with nothing written, and `--allow-over-cap`; following a run to a moved process for `live list`, `live use` and `clean`, with a left-behind shell and an older process not followed and one environment read for every ended run.
+
 ## [0.4.24] - 2026-12-03
 
 Use case: you are in a project folder and want to pick up one of its chats. You remember part of its id (from a run folder, a log or another terminal) or a word of its title, not its place in a list of fifty. agx v0.3 let you type to find it; since the rewrite the picker only took a row number. Now `agx resume` (with any login, `--login auto` too) opens a picker of this folder's chats where typing part of an id, title or folder filters the list, and Enter resumes the chat.

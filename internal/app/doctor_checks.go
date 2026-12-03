@@ -98,13 +98,33 @@ func (a *App) checkRuns(ctx context.Context, r *DoctorReport) {
 		return
 	}
 	before := len(r.Checks)
-	for _, f := range folders {
+	type checked struct {
+		live agentio.Liveness
+		err  error
+	}
+	lives := make([]checked, len(folders))
+	var ended []run.Folder
+	for i, f := range folders {
+		if f.RecordErr != nil {
+			continue
+		}
+		lives[i].live, lives[i].err = a.d.Host.ProcessAlive(ctx, f.Record.PID, f.Record.StartedAt, run.EnvRunID, f.ID)
+		if lives[i].live == agentio.LivenessEnded && f.Record.LiveLogin {
+			ended = append(ended, f)
+		}
+	}
+	// A live run whose agent moved to another process still runs.
+	followed := a.followRuns(ctx, ended)
+	for i, f := range folders {
 		if f.RecordErr != nil {
 			r.add(DoctorCheck{Area: AreaRuns, ID: CheckRunFolder, Status: agentio.CheckInfo,
 				Message: "run " + f.ID + ": cannot verify: " + apperr.Text(f.RecordErr) + "; kept"})
 			continue
 		}
-		live, lerr := a.d.Host.ProcessAlive(ctx, f.Record.PID, f.Record.StartedAt, run.EnvRunID, f.ID)
+		live, lerr := lives[i].live, lives[i].err
+		if _, ok := followed[f.ID]; ok {
+			live = agentio.LivenessAlive
+		}
 		switch {
 		case lerr != nil || live == agentio.LivenessUnknown:
 			r.add(DoctorCheck{Area: AreaRuns, Agent: agentio.ID(f.Record.Agent), ID: CheckRunFolder, Status: agentio.CheckInfo,
