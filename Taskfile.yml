@@ -82,6 +82,7 @@ tasks:
   check:
     desc: Everything that must be green before a commit
     cmds:
+      - task: names:check
       - task: fmt:check
       - task: vet
       - task: staticcheck
@@ -90,6 +91,16 @@ tasks:
       - task: windows
       - task: cross
       - task: docs:check
+
+  names:check:
+    desc: Fail if a tracked file or commit message holds a private name (list read from ~/.config/names-guard/terms.txt, never stored here)
+    cmds:
+      - bash scripts/check-names.sh
+
+  hooks:install:
+    desc: Use the repo hooks in .githooks (private-name guard on commit and push) for this clone
+    cmds:
+      - git config --local core.hooksPath .githooks
 
   install:
     desc: Install as ~/go/bin/agx2 while v0.3 stays the live agx (never overwrites agx)

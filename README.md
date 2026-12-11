@@ -67,9 +67,12 @@ Prebuilt binaries (macOS and Linux on amd64 and arm64, Windows on amd64) are on 
 curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.25/agx_v0.4.25_darwin_arm64.tar.gz
 curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.25/checksums.txt
 shasum -a 256 -c checksums.txt --ignore-missing
-tar -xzf agx_v0.4.25_darwin_arm64.tar.gz agx && sudo mv agx /usr/local/bin/
+mkdir -p ~/.local/bin
+tar -xzf agx_v0.4.25_darwin_arm64.tar.gz agx && mv agx ~/.local/bin/
 agx version
 ```
+
+This needs no admin password: agx lives in `~/.local/bin` in your home folder. If `agx version` says `command not found`, that folder is not on your `PATH` yet: add `export PATH="$HOME/.local/bin:$PATH"` to your shell's startup file (`~/.zprofile` for zsh, `~/.bashrc` for bash) and open a new terminal. Any other folder on your `PATH` that you can write to works too; avoid `sudo`, which a standard (non-admin) account cannot use.
 
 ## Quick start
 
