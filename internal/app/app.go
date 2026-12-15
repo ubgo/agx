@@ -44,6 +44,11 @@ type Deps struct {
 	Self string
 	// GopassBinary overrides the gopass program ("" = gopass on PATH).
 	GopassBinary string
+	// RunProgram runs a program and captures its output (the CLI supplies
+	// internal/run.Capture; app never starts processes itself). It writes
+	// a new token into a gopass entry (login edit --prompt-token); nil =
+	// that write is unavailable.
+	RunProgram login.ProgramRunner
 	// Timeout is the per-request network timeout (--timeout).
 	Timeout time.Duration
 	// AliasCheck validates one alias value against the command tree (the

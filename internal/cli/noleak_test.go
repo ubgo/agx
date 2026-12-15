@@ -96,6 +96,8 @@ var noLeakExtra = [][]string{
 	{"new", "--dry-run", "--resolved-secrets"},
 	{"login", "list"}, {"login", "show", "--id", "plain"}, {"login", "show", "--id", "stored"},
 	{"login", "check", "--no-probe"}, {"login", "check", "--no-probe", "--id", "gp"},
+	{"login", "edit", "--id", "gp", "--prompt-token"}, {"login", "edit", "--id", "stored", "--prompt-token", "--no-probe"},
+	{"login", "edit", "--id", "gp", "--prompt-token", leakOneOff}, {"login", "add", "--name", "n", "--agent", "claude", "--prompt-token", leakOneOff},
 	{"profile", "list"}, {"profile", "show", "--id", "work"},
 	{"project", "show"}, {"config", "show"}, {"config", "check"},
 	{"doctor"}, {"doctor", "--resolved-secrets"},

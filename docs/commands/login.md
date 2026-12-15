@@ -49,6 +49,14 @@ users    profile work
 
 Add a login. Cost W (X with `--login-setup`). Guide: [Adding a login](../logins.md#adding-a-login).
 
+The quickest way to add a token login is to give no value flag and paste the token at the hidden prompt agx then shows (`Paste the token for login alice (hidden): `); it is stored in `~/.agx/tokens.jsonc` (0600):
+
+```sh
+$ agx login add --name alice --agent claude --kind oauth-token
+Paste the token for login alice (hidden):
+added login alice (oauth-token, stored (tokens.jsonc))
+```
+
 | Flag | Meaning |
 |---|---|
 | `--name` | the login name |
@@ -92,10 +100,11 @@ Add a login. Cost W (X with `--login-setup`). Guide: [Adding a login](../logins.
 | `--dry-run` | with `--kind pool`: show the keys it would write; write nothing |
 | `--token-ref` | the token as a reference (`${gopass:…}`, `$(…)`, `${VAR}`) or a plain value, kept in config |
 | `--stdin` | read the token from stdin into `tokens.jsonc` (0600) |
+| `--prompt-token` | paste the token at a hidden prompt into `tokens.jsonc` (0600); the same as giving no source, said explicitly (needs a terminal) |
 | `--login-setup` | run the agent's own token setup (`claude setup-token`), then store the pasted result (needs a terminal) |
 | `--helper-command` | for `api-key-helper`: the command the agent runs |
 
-Give one source. With none at a terminal, agx asks with a hidden prompt. A `pool` login takes no source: it names member logins with `--pool-own` and `--pool-shared` and serves exactly one agent (Claude Code). Its caps, windows and timings take the `--pool-*` flags above (a member flag must name a member of the pool), and `--dry-run` shows every key it would write. See [Share a pool of Claude accounts](../guides/login-pool.md):
+Give one source. With none at a terminal, agx asks with a hidden prompt; without a terminal it exits 2 and names `--stdin`, `--token-ref` and `--helper-command`. A word typed after a flag that takes no value (`--prompt-token VALUE`) is refused without being repeated, since it may be a token. A `pool` login takes no source: it names member logins with `--pool-own` and `--pool-shared` and serves exactly one agent (Claude Code). Its caps, windows and timings take the `--pool-*` flags above (a member flag must name a member of the pool), and `--dry-run` shows every key it would write. See [Share a pool of Claude accounts](../guides/login-pool.md):
 
 <!-- snippet: examples/acct-login-pool/session.txt#add -->
 ```sh
@@ -172,7 +181,7 @@ agx: no terminal: --login-setup runs the setup command, then asks you to paste t
 
 ## agx login edit
 
-Rotate or change a login. Every profile, default and binding that uses it keeps using it. Cost W (X with `--login-setup`). Guide: [Rotating and removing](../logins.md#rotating-and-removing).
+Rotate or change a login. Every profile, default and binding that uses it keeps using it. Cost W (X with `--login-setup`; with `--prompt-token`, X for a gopass entry and Q for the check's probe). Guide: [Rotating and removing](../logins.md#rotating-and-removing).
 
 | Flag | Meaning |
 |---|---|
@@ -183,6 +192,8 @@ Rotate or change a login. Every profile, default and binding that uses it keeps 
 | `--provider` | a new model provider; empty clears it |
 | `--token-ref` | a new reference or plain value |
 | `--stdin` | a new stored value from stdin |
+| `--prompt-token` | paste a new token at a hidden prompt; it is written where the login keeps it, then checked (see below) |
+| `--no-probe` | with `--prompt-token`: check the new token by resolving it only, never spending quota |
 | `--login-setup` | run the agent's token setup again |
 | `--helper-command` | a new helper command |
 | `--pool-own` | a pool's own members, replacing the list (repeat) |
@@ -220,6 +231,26 @@ Rotate or change a login. Every profile, default and binding that uses it keeps 
 | `--pool-schedule-replace` | write the whole schedule with that name, dropping every key it does not give, or create it: `'NAME days=sat,sun members=shared short=95 …'` (same keys and checks as `--pool-schedule`) (repeat) |
 | `--pool-schedule-remove` | remove a schedule by name (repeat) |
 | `--dry-run` | on a pool: show the changes; write nothing |
+
+To change a token by hand, use `--prompt-token` and paste the new one (cost W, plus X to write a gopass entry, plus Q for the check's probe unless `--no-probe`). agx writes it where the login keeps it, so profiles and references stay as they are:
+
+| The login's value | Where the new token goes |
+|---|---|
+| stored (`"stored": true`) | replaces the value in `tokens.jsonc`, as `--stdin` does |
+| exactly one `${gopass:PATH}` reference | line 1 of that gopass entry; every line below it (notes such as `account:`) is kept byte for byte. agx reads the entry with `gopass show -n -f` and writes it back whole with `gopass insert -f PATH`, the content on stdin, never in argv. A missing entry is created holding just the token. `config.jsonc` is not touched |
+| a plain value in config | moves to `tokens.jsonc` (`"stored": true`), as `--stdin` does |
+| `$(command)`, `${VAR}`, another plugin's reference, or text mixed with a reference | refused (exit 4) before anything is asked: agx cannot write there. Change it where it lives, or replace the reference with a pasted token (`pbpaste \| agx login edit --id NAME --stdin`) |
+
+Then agx resolves the login again and runs [`agx login check`](#agx-login-check) on it, one line under the summary:
+
+```sh
+$ agx login edit --id alice --prompt-token
+Paste the new token for login alice (hidden):
+changed login alice (oauth-token, reference gopass)
+check  resolve ok, probe ok  5h 12%, 7d 40%
+```
+
+A check that fails (a mistyped or revoked token: `token rejected by the server`) exits 1 and says the new token is saved; paste again with `--prompt-token`. The pasted text is trimmed; an empty paste writes nothing and a multi-line one is refused (exit 1 for both). Without a terminal it exits 2 and names `--stdin`. The token is printed nowhere, `--json` included (`data.check` holds the check row).
 
 On a pool, every key changes here: the members, the force, each member's caps and `enabled`, the defaults, the windows, the picker and the account label. Each changed key prints a line with its value before and after (`—` for a key that is not set); `--dry-run` prints the same lines and writes nothing, and flags that match the file print `no change` and write nothing. An empty value removes a key, so its documented default applies again. `--dry-run` is for pools only: a token login's value is read once (stdin, a setup command) and written as given. A login never becomes a pool in place, or the reverse: add a new one.
 
@@ -412,6 +443,15 @@ changed login console (api-key-helper, helper gopass)
 $ agx login edit --id spare --login-setup
 agx: no terminal: --login-setup runs the setup command, then asks you to paste the token it prints; pipe the token with --stdin
 [exit 2]
+
+$ agx login edit --id carol --prompt-token
+agx: no terminal: --prompt-token asks for the token at a hidden prompt; pipe it with --stdin (pbpaste | agx login edit --id carol --stdin)
+[exit 2]
+
+$ agx login edit --id derek --prompt-token
+agx: login derek reads its token from a $(...) command (gopass); agx cannot write there
+  change the token where it lives, or replace the reference with a pasted token: pbpaste | agx login edit --id derek --stdin
+[exit 4]
 
 $ agx login list
 NAME           AGENTS  KIND            SOURCE                 DETECTED  ACCOUNT

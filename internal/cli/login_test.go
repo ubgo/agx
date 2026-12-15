@@ -408,3 +408,25 @@ func TestLoginCheckEdges(t *testing.T) {
 	}
 	wantFail(t, f.Run("login", "check", "--id", "nope", "--json"), 1, "not-found", "unknown login nope")
 }
+
+// TestLoginEditPromptTokenCLI: --prompt-token needs a terminal (the
+// tests have none) and says what to do instead; a word typed after it
+// is refused without being repeated; --no-probe goes with it only; and
+// an edit with nothing to change points at it. Nothing is written.
+func TestLoginEditPromptTokenCLI(t *testing.T) {
+	f := loginFixture(t)
+	before := f.ReadFile(filepath.Join(f.ConfigDir, "config.jsonc"))
+	r := f.Run("login", "edit", "--id", "personal", "--prompt-token", "--json")
+	wantFail(t, r, 2, "no-tty", "--prompt-token asks for the token at a hidden prompt; pipe it with --stdin")
+	r = f.Run("login", "edit", "--id", "personal", "--prompt-token", "fake-token-TYPED", "--json")
+	wantFail(t, r, 2, "usage", "unexpected argument (not shown: it may be a token)")
+	noSecret(t, r, "fake-token-TYPED")
+	r = f.Run("login", "add", "--name", "alice", "--agent", "claude", "--prompt-token", "fake-token-TYPED")
+	noSecret(t, r, "fake-token-TYPED")
+	wantFail(t, f.Run("login", "edit", "--id", "personal", "--no-probe", "--json"), 2, "usage", "--no-probe is for --prompt-token")
+	wantFail(t, f.Run("login", "edit", "--id", "personal", "--json"), 2, "usage", "--prompt-token pastes a new token at a hidden prompt")
+	wantFail(t, f.Run("login", "edit", "--id", "personal", "--prompt-token", "--stdin", "--json"), 2, "conflict", "--stdin and --prompt-token")
+	if f.ReadFile(filepath.Join(f.ConfigDir, "config.jsonc")) != before {
+		t.Error("config written")
+	}
+}

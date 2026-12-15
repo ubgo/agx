@@ -163,6 +163,14 @@ Your secret store is locked or slow. Unlock it (`gopass show -o some/entry` once
 
 The reference resolved, but not to one token. Check the entry: `gopass show -o personal/claude/carol | wc -l` should print 1.
 
+### "login NAME reads its token from a $(...) command; agx cannot write there"
+
+`agx login edit --prompt-token` writes the new token where the login keeps it, and it can write only `tokens.jsonc` and a gopass entry named by exactly one `${gopass:PATH}` reference (exit 4, before anything is asked). For a `$(…)` command, a `${VAR}` variable or another store, change the token where it lives, or replace the reference with a pasted token: `pbpaste | agx login edit --id NAME --stdin`.
+
+### "token rejected by the server (the new token is saved)"
+
+`agx login edit --prompt-token` saved the token you pasted, then its check (one probe, cost Q) found the server refuses it: a typo, a cut-off paste or a revoked token (exit 1). Paste it again with `agx login edit --id NAME --prompt-token`; add `--no-probe` to save without spending quota and check later with `agx login check --id NAME`.
+
 ### "tokens.jsonc has mode 0644", "stored (tokens.jsonc unreadable; agx login check shows why)"
 
 `tokens.jsonc` holds pasted tokens, so agx refuses it when group or others can read it, and `agx login list` marks every stored login unreadable instead of using it. agx always writes the file 0600; a wider mode comes from copying the file, restoring it from a backup, or checking it out with git (git keeps no file modes). Fix it with `chmod 600 ~/.agx/tokens.jsonc`. `agx login check` and `agx doctor` name the file and its mode.
