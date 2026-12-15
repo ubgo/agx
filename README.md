@@ -64,11 +64,11 @@ Prebuilt binaries (macOS and Linux on amd64 and arm64, Windows on amd64) are on 
 
 ```sh
 # macOS on Apple Silicon: swap darwin_arm64 for darwin_amd64, linux_amd64 or linux_arm64
-curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.25/agx_v0.4.25_darwin_arm64.tar.gz
-curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.25/checksums.txt
+curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.26/agx_v0.4.26_darwin_arm64.tar.gz
+curl -fsSLO https://github.com/ubgo/agx/releases/download/v0.4.26/checksums.txt
 shasum -a 256 -c checksums.txt --ignore-missing
 mkdir -p ~/.local/bin
-tar -xzf agx_v0.4.25_darwin_arm64.tar.gz agx && mv agx ~/.local/bin/
+tar -xzf agx_v0.4.26_darwin_arm64.tar.gz agx && mv agx ~/.local/bin/
 agx version
 ```
 
@@ -271,7 +271,7 @@ Claude Code, OpenAI Codex, Gemini CLI, pi and opencode are built in, and any oth
 
 ### Does agx store, print or refresh my OAuth token?
 
-agx never refreshes an OAuth token and prints one only when you ask: `agx login token --id NAME` writes that login's token to stdout for a pipe or an `apiKeyHelper` (refused on a terminal unless you add `--reveal`). Everywhere else token values read `[redacted]` in text, `--json`, `--dry-run`, errors and logs. A login normally holds a reference (`${gopass:…}`, `$(…)` or `${VAR}`) that is resolved only when the agent launches, and the token goes to the agent through its environment, never on its command line. agx stores a token value only when you hand it one: a pasted token (`agx login add --stdin` or the hidden prompt) goes into `~/.agx/tokens.jsonc`, written with mode 0600 and refused when group or others can read it, and a plain value you pass to `--token-ref` is written to config as typed (`agx doctor` lists such logins). See [SECURITY.md](SECURITY.md).
+agx never refreshes an OAuth token and prints one only when you ask: `agx login token --id NAME` writes that login's token to stdout for a pipe or an `apiKeyHelper` (refused on a terminal unless you add `--reveal`). Everywhere else token values read `[redacted]` in text, `--json`, `--dry-run`, errors and logs. A login normally holds a reference (`${gopass:…}`, `$(…)` or `${VAR}`) that is resolved only when the agent launches, and the token goes to the agent through its environment, never on its command line. agx stores a token value only when you hand it one: a pasted token (`agx login add --stdin` or the hidden prompt) goes into `~/.agx/tokens.jsonc`, written with mode 0600 and refused when group or others can read it, a token pasted with `agx login edit --prompt-token` for a login that reads a `${gopass:PATH}` entry goes into line 1 of that entry (through gopass's stdin, never its arguments), and a plain value you pass to `--token-ref` is written to config as typed (`agx doctor` lists such logins). See [SECURITY.md](SECURITY.md).
 
 ### Is this login billed per use?
 

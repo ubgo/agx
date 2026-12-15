@@ -175,9 +175,12 @@ The token source is one of:
 |---|---|
 | `--token-ref REF` | in config as a reference (`${gopass:path}`, `$(command)`, `${VAR}`) or a plain value |
 | `--stdin` | pasted into `~/.agx/tokens.jsonc` (mode 0600), never in `config.jsonc`; the login gets `"stored": true` |
+| `--prompt-token` | a hidden prompt at the terminal; stored like `--stdin` |
 | `--login-setup` | runs the agent's own token setup (`claude setup-token`), then stores the pasted result like `--stdin` |
 | `--helper-command` | an `api-key-helper` command, run by the agent itself |
-| none, at a terminal | a hidden prompt; stored like `--stdin` |
+| none, at a terminal | a hidden prompt, as `--prompt-token`; stored like `--stdin` |
+
+So adding a login by hand is one command and a paste: `agx login add --name alice --agent claude --kind oauth-token`, then paste the token at `Paste the token for login alice (hidden): ` and press Enter.
 
 In config the logins look like this ([`examples/acct-login-manage/config.jsonc`](../examples/acct-login-manage/config.jsonc)):
 
@@ -485,7 +488,9 @@ Inside a live or pool session, `agx whoami` names the kind detected in the key t
 
 ## Rotating and removing
 
-`agx login edit` changes one login in place: a new `--token-ref` or `--stdin` value, a new `--kind`, `--account` or `--provider` (an empty value clears the label), `--agent` (replaces the list), `--helper-command`, or `--login-setup` again. Every profile and default that uses the login keeps using it.
+`agx login edit` changes one login in place: a new `--token-ref` or `--stdin` value, a token pasted at a hidden prompt (`--prompt-token`), a new `--kind`, `--account` or `--provider` (an empty value clears the label), `--agent` (replaces the list), `--helper-command`, or `--login-setup` again. Every profile and default that uses the login keeps using it.
+
+To change a token by hand, run `agx login edit --id alice --prompt-token` and paste the new one. agx writes it where the login keeps it: into `tokens.jsonc` for a stored login, or as line 1 of the gopass entry a `${gopass:PATH}` reference names, keeping the notes below it. Then it checks the login (resolve and probe, cost Q; `--no-probe` resolves only). A token read from `$(…)` or `${VAR}` is refused, since agx cannot write there. Details: [`agx login edit`](commands/login.md#agx-login-edit).
 
 <!-- snippet: examples/acct-login-manage/session.txt#edit -->
 ```sh
@@ -513,6 +518,15 @@ changed login console (api-key-helper, helper gopass)
 $ agx login edit --id spare --login-setup
 agx: no terminal: --login-setup runs the setup command, then asks you to paste the token it prints; pipe the token with --stdin
 [exit 2]
+
+$ agx login edit --id carol --prompt-token
+agx: no terminal: --prompt-token asks for the token at a hidden prompt; pipe it with --stdin (pbpaste | agx login edit --id carol --stdin)
+[exit 2]
+
+$ agx login edit --id derek --prompt-token
+agx: login derek reads its token from a $(...) command (gopass); agx cannot write there
+  change the token where it lives, or replace the reference with a pasted token: pbpaste | agx login edit --id derek --stdin
+[exit 4]
 
 $ agx login list
 NAME           AGENTS  KIND            SOURCE                 DETECTED  ACCOUNT

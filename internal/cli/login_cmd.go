@@ -25,7 +25,8 @@ var (
 	loginCheckFields  = []string{"data.*.name", "data.*.kind", "data.*.source", "data.*.resolve", "data.*.detected", "data.*.detected_mismatch", "data.*.detected_view", "data.*.probe", "data.*.agent", "data.*.detail", "data.*.windows"}
 	loginUseFields    = []string{"data.login", "data.home_login", "data.target", "data.name", "data.line"}
 	loginRemoveFields = []string{"data.name", "data.cleared"}
-	loginChangeFields = append(append([]string{}, loginInfoFields...), "data.changes", "data.changes.*.key", "data.changes.*.from", "data.changes.*.to", "data.written")
+	loginChangeFields = append(append([]string{}, loginInfoFields...), "data.changes", "data.changes.*.key", "data.changes.*.from", "data.changes.*.to", "data.written",
+		"data.check", "data.check.resolve", "data.check.probe", "data.check.detail", "data.check.windows")
 )
 
 // loginCmd is agx login (spec 13.5).
@@ -108,6 +109,8 @@ func loginShowText(w io.Writer, info app.LoginInfo) error {
 func addSourceFlags(cmd *cobra.Command, s *app.LoginSource) {
 	f := cmd.Flags()
 	f.BoolVar(&s.Stdin, "stdin", false, "read the value from stdin (stored in tokens.jsonc, 0600)")
+	f.BoolVar(&s.Prompt, "prompt-token", false, "paste the token at a hidden prompt (stored in tokens.jsonc, 0600; what no source does at a terminal)")
+	cmd.Annotations[annSecretWords] = "true"
 	f.BoolVar(&s.LoginSetup, "login-setup", false, "run the first agent's token setup command (claude setup-token; cost X), then paste the token")
 	f.StringVar(&s.TokenRef, "token-ref", "", "a reference (${gopass:…}, $(…), ${VAR}) or a plain value, written to config")
 	f.StringVar(&s.HelperCommand, "helper-command", "", "an api-key-helper command the agent runs itself")
@@ -134,7 +137,9 @@ func (c *cliCtx) loginAddCmd() *cobra.Command {
 		ch, err := c.App().LoginAdd(cmd.Context(), o)
 		return loginChangeOutput("add", "added", ch, err)
 	})
-	cmd.Example = "  agx login add --name personal --agent claude --kind oauth-token --token-ref '${gopass:personal/claude-token}'\n" +
+	cmd.Long = "Add a login. With no value flag it asks for the token at a hidden prompt (paste it and press Enter; it is stored in tokens.jsonc, 0600), the same as --prompt-token. Without a terminal, give --stdin, --token-ref or --helper-command."
+	cmd.Example = "  agx login add --name alice --agent claude --kind oauth-token   # then paste the token at the hidden prompt\n" +
+		"  agx login add --name personal --agent claude --kind oauth-token --token-ref '${gopass:personal/claude-token}'\n" +
 		"  pbpaste | agx login add --name pasted --agent claude --kind oauth-token --stdin\n" +
 		"  agx login add --name carol --agent claude --kind oauth-token --login-setup\n" +
 		"  agx login add --name auto --agent claude --kind pool --pool-own alice --pool-own bob --pool-shared carol\n" +
@@ -183,7 +188,8 @@ func (c *cliCtx) loginEditCmd() *cobra.Command {
 		ch, err := c.App().LoginEdit(cmd.Context(), o)
 		return loginChangeOutput("change", "changed", ch, err)
 	})
-	cmd.Example = "  pbpaste | agx login edit --id pasted --stdin\n  agx login edit --id personal --account me@example.com\n  agx login edit --id auto --pool-force alice\n  agx login edit --id auto --pool-force ''\n  agx login edit --id auto --pool-cap-short alice=95 --pool-cap-week alice=98 --pool-disable carol --dry-run\n  agx login edit --id auto --pool-cap-short bob=95 --until 'sun 23:59'\n  agx login edit --id auto --pool-timezone Europe/Istanbul --pool-schedule 'weekend days=sat,sun members=shared short=95'\n  agx login edit --id auto --pool-schedule 'weekend week_before_reset=90' --dry-run"
+	cmd.Long = "Rotate or change a login, keeping config comments and layout. To change a token by hand, use --prompt-token: paste the new token at a hidden prompt and agx writes it where the login keeps it (tokens.jsonc, or line 1 of the gopass entry its ${gopass:PATH} reference names, keeping the lines below), then checks it (resolve and probe; --no-probe resolves only). A login reading its token from $(...) or ${VAR} is refused: change it where it lives, or pipe a new one with --stdin."
+	cmd.Example = "  agx login edit --id alice --prompt-token   # paste the new token; it is checked after\n  agx login edit --id alice --prompt-token --no-probe\n  pbpaste | agx login edit --id pasted --stdin\n  agx login edit --id personal --account me@example.com\n  agx login edit --id auto --pool-force alice\n  agx login edit --id auto --pool-force ''\n  agx login edit --id auto --pool-cap-short alice=95 --pool-cap-week alice=98 --pool-disable carol --dry-run\n  agx login edit --id auto --pool-cap-short bob=95 --until 'sun 23:59'\n  agx login edit --id auto --pool-timezone Europe/Istanbul --pool-schedule 'weekend days=sat,sun members=shared short=95'\n  agx login edit --id auto --pool-schedule 'weekend week_before_reset=90' --dry-run"
 	f := cmd.Flags()
 	f.StringVar(&o.ID, "id", "", "the login to change")
 	f.StringArrayVar(&agents, "agent", nil, "replace the agents it serves (repeat)")
@@ -195,7 +201,9 @@ func (c *cliCtx) loginEditCmd() *cobra.Command {
 	f.StringVar(&frc, "pool-force", "", "make a pool always pick this member (empty clears it)")
 	addPoolSettingFlags(cmd, ps)
 	f.BoolVar(&o.DryRun, "dry-run", false, "show a pool's changes; write nothing")
+	f.BoolVar(&o.NoProbe, "no-probe", false, "with --prompt-token: check the new token by resolving it only; never spend quota")
 	addSourceFlags(cmd, &o.Source)
+	f.Lookup("prompt-token").Usage = "paste a new token at a hidden prompt; written where the login keeps it (tokens.jsonc, or line 1 of its ${gopass:PATH} entry, other lines kept), then checked"
 	return fields(cmd, loginChangeFields...)
 }
 
@@ -307,17 +315,24 @@ type loginChangeData struct {
 	app.LoginInfo
 	Changes []app.Change `json:"changes,omitempty"`
 	Written bool         `json:"written"`
+	// Check is login check's row after edit --prompt-token.
+	Check *app.LoginCheckRow `json:"check,omitempty"`
 }
 
 // loginChangeOutput renders add and edit: one summary line, then a
 // before/after line per changed pool key (as profile edit does). verb is
 // the plain verb ("add") for --dry-run, done its past form ("added").
 func loginChangeOutput(verb, done string, ch app.LoginChange, err error) (render.Output, error) {
-	out := render.Output{Decisions: ch.Decisions, Warnings: ch.Warnings}
-	if err != nil {
+	// A failed check after a prompted token still shows the change: the
+	// token was written, and the check row says what failed.
+	out := render.Output{Decisions: ch.Decisions, Warnings: ch.Warnings, KeepData: ch.Written && ch.Check != nil}
+	if err != nil && !out.KeepData {
 		return out, err
 	}
-	data, err := render.Encode(loginChangeData{LoginInfo: ch.Info, Changes: ch.Changes, Written: ch.Written})
+	data, eerr := render.Encode(loginChangeData{LoginInfo: ch.Info, Changes: ch.Changes, Written: ch.Written, Check: ch.Check})
+	if eerr != nil {
+		return out, eerr
+	}
 	out.Data = data
 	out.Text = func(w io.Writer) error {
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
@@ -331,6 +346,9 @@ func loginChangeOutput(verb, done string, ch app.LoginChange, err error) (render
 			ew.Line(fmt.Sprintf("%s login %s (%s, %s)", done, ch.Info.Name, ch.Info.Kind, ch.Info.Source))
 		}
 		changeRows(ew, ch.Changes)
+		if r := ch.Check; r != nil {
+			ew.Line(fmt.Sprintf("check\tresolve %s, probe %s\t%s", r.Resolve, r.Probe, r.Detail))
+		}
 		if ew.Err() != nil {
 			return ew.Err()
 		}

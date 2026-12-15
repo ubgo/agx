@@ -2,6 +2,26 @@
 
 All notable changes to agx are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and agx uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.26] - 2026-12-15
+
+Use case: alice keeps her Claude tokens in gopass, one entry per account with the token on line 1 and notes below it (`account: alice@example.com`, `weekly_reset: mon 09:00`, `minted_at: …`), and her agx logins point at them (`"token": "${gopass:personal/claude/alice-oauth-token}"`). When she mints a new token she wants to type or paste it once. Until now `agx login edit --id alice` with no flags said there was nothing to change, and changing the token meant a pipe recipe that read the entry, swapped the first line and wrote it back by hand, or `--stdin`, which moved the login off gopass into `tokens.jsonc`. Now `agx login edit --id alice --prompt-token` asks for the new token at a hidden prompt, writes it where the login keeps it, keeps every other line, and checks it.
+
+### Added
+
+- `agx login edit --id NAME --prompt-token`: paste a new token at a hidden prompt (`Paste the new token for login NAME (hidden): `). agx writes it where the login keeps it: line 1 of the gopass entry for a login that is exactly one `${gopass:PATH}` reference (every other line of the entry kept byte for byte; read with `gopass show -n -f`, written back whole with `gopass insert -f PATH`, the content on stdin and never in argv; a missing entry is created holding just the token; `config.jsonc` untouched), or `tokens.jsonc` for a stored login (a plain value in config moves there, as with `--stdin`). A `$(…)`, `${VAR}`, other-plugin or mixed reference is refused (exit 4) before anything is asked, naming `--stdin`. Without a terminal it exits 2 and names `--stdin`. The pasted text is trimmed; an empty or multi-line paste writes nothing.
+- After a prompted token is written, agx resolves the login again and runs `agx login check` on it, shown as a `check` line (`data.check` in `--json`): one probe (cost Q), or resolve only with the new `--no-probe` on `agx login edit` (refused without `--prompt-token`). A failed check exits 1 and says the new token is saved.
+- `--prompt-token` on `agx login add` too: the hidden prompt add already shows with no source, said explicitly. `agx login add --help` and the docs now say plainly that adding a login is `agx login add --name alice --agent claude --kind oauth-token` and a paste.
+- The `login` package can write a token into a gopass entry (`login.GopassPath`, `login.GopassWriter.ReplaceFirstLine`, over an injected `login.ProgramRunner`); `internal/run.Capture` runs a program with stdin and captures its output, so `internal/app` still starts no process itself.
+
+### Changed
+
+- `agx login edit` with nothing to change names `--prompt-token` in its message.
+- A stray word after a flag of `agx login add` or `agx login edit` (`--prompt-token VALUE`) is refused without being repeated (`unexpected argument (not shown: it may be a token)`): it may be a token, and a token never reaches output.
+
+### Tests
+
+- Hermetic, on a fake gopass script that keeps entries in a temp folder: a gopass-reference login keeps its note lines (also CRLF, no final newline, blank lines) and the token never reaches gopass's argv; a missing entry is created; a stored login is replaced and a plain value moves to `tokens.jsonc`; `$(…)`, `${VAR}`, mixed references and helper logins are refused before the prompt; no terminal is refused; dismissed, blank and multi-line pastes write nothing; the check probes once, `--no-probe` spends nothing, and a rejected token is saved and reported; gopass read and write failures name the login and path and never a value. The no-leak sweep covers `login edit --prompt-token` and a token typed after the flag on add and edit.
+
 ## [0.4.25] - 2026-12-03
 
 Use case: you run many Claude sessions on one login pool and want to move them all onto one teammate's account for a while, keeping the caps you agreed with them, then hand them back. Pinning 18 sessions with `agx live use --pool-only alice` while alice was already over her 5-hour cap stopped every one of them: a pin never moves to another member, so each key request got no key and Claude failed every request. Getting the sessions back was not obvious either: `agx live list` did not show which runs were pinned, `--pool-only ''` was refused, and sessions moved to Claude Code's background mode (`claude attach`) read `ended`, so `agx live use` refused to switch them at all. Now a pin on a member over its cap is refused before anything changes, `agx live list` shows each run's pin, `--pool-only ''` removes one, and a session in background mode stays a live run that can be switched.

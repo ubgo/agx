@@ -37,6 +37,7 @@ const maxStdinToken = 64 << 10
 // messages.
 const (
 	flagStdin         = "--stdin"
+	flagPromptToken   = "--prompt-token"
 	flagLoginSetup    = "--login-setup"
 	flagTokenRef      = "--token-ref"
 	flagHelperCommand = "--helper-command"
@@ -52,6 +53,11 @@ type SetupRunner func(ctx context.Context, path string, c agentio.Command) (int,
 type LoginSource struct {
 	// Stdin reads the value from stdin (a pipe: `pbpaste | agx login add …`).
 	Stdin bool
+	// Prompt asks for the token at a hidden terminal prompt. On add it is
+	// what no source does anyway; on edit it replaces the token where the
+	// login keeps it: tokens.jsonc, or line 1 of the gopass entry its
+	// ${gopass:PATH} reference names.
+	Prompt bool
 	// LoginSetup runs the first agent's token setup command (claude
 	// setup-token, cost X), then reads the pasted token at the terminal.
 	LoginSetup bool
@@ -69,6 +75,9 @@ func (s LoginSource) given() []string {
 	var out []string
 	if s.Stdin {
 		out = append(out, flagStdin)
+	}
+	if s.Prompt {
+		out = append(out, flagPromptToken)
 	}
 	if s.LoginSetup {
 		out = append(out, flagLoginSetup)
@@ -120,6 +129,9 @@ type LoginChange struct {
 	// Written is true once the file was written: false for --dry-run and
 	// for a pool edit whose values were all already set.
 	Written bool
+	// Check is login check's row for the login after edit --prompt-token
+	// wrote its new token; nil otherwise.
+	Check *LoginCheckRow
 	// DryRun is set for --dry-run.
 	DryRun bool
 }
@@ -340,6 +352,11 @@ func (a *App) obtainValue(ctx context.Context, name, kind string, s LoginSource,
 		return a.readStdin(label)
 	case s.LoginSetup:
 		return a.loginSetup(ctx, label, s, agents)
+	case s.Prompt && !required:
+		if a.d.Picker == nil {
+			return loginValue{}, noTerminal(flagPromptToken+" asks for the token at a hidden prompt", "pipe it with "+flagStdin+" (pbpaste | agx login edit --id "+name+" "+flagStdin+")")
+		}
+		return a.promptValue(ctx, label, "Paste the new token for "+label+" (hidden): ")
 	case !required:
 		return loginValue{}, nil
 	}
@@ -456,6 +473,9 @@ type LoginEditOptions struct {
 	Pool PoolSettings
 	// DryRun shows a pool's changes and writes nothing (pool logins only).
 	DryRun bool
+	// NoProbe makes the check after --prompt-token resolve only, never
+	// probe (cost Q).
+	NoProbe bool
 }
 
 // LoginEdit rotates or changes a login, keeping config comments and
@@ -464,6 +484,9 @@ func (a *App) LoginEdit(ctx context.Context, o LoginEditOptions) (LoginChange, e
 	var ch LoginChange
 	if err := o.Source.check(); err != nil {
 		return ch, err
+	}
+	if o.NoProbe && !o.Source.Prompt {
+		return ch, apperr.Usage("--no-probe is for " + flagPromptToken + ": only a prompted token is checked after the edit")
 	}
 	cfg, cur, err := a.namedLogin(o.ID)
 	if err != nil {
@@ -485,7 +508,7 @@ func (a *App) LoginEdit(ctx context.Context, o LoginEditOptions) (LoginChange, e
 	case o.Source.HelperCommand != "":
 		next.Kind = config.KindAPIKeyHelper
 		ch.Decisions = append(ch.Decisions, report.Decision{Name: decLoginKind, Value: next.Kind, Source: flagHelperCommand})
-	case cur.Kind == config.KindAPIKeyHelper && (o.Source.TokenRef != "" || o.Source.Stdin || o.Source.LoginSetup):
+	case cur.Kind == config.KindAPIKeyHelper && (o.Source.TokenRef != "" || o.Source.Stdin || o.Source.LoginSetup || o.Source.Prompt):
 		return ch, apperr.Usage("login " + o.ID + " is an " + config.KindAPIKeyHelper + " login; add --kind for the new value")
 	}
 	if o.Account != nil {
@@ -501,11 +524,20 @@ func (a *App) LoginEdit(ctx context.Context, o LoginEditOptions) (LoginChange, e
 	if err := checkKindAndProvider(next, agents); err != nil {
 		return ch, err
 	}
+	// A prompted token goes where the login keeps it: a gopass entry is
+	// written in place (found before asking, so an unwritable reference
+	// is refused before anything is pasted); else tokens.jsonc.
+	gopassPath := ""
+	if o.Source.Prompt {
+		if gopassPath, err = promptTarget(o.ID, cur); err != nil {
+			return ch, err
+		}
+	}
 	v, err := a.obtainValue(ctx, o.ID, next.Kind, o.Source, agents, false)
 	if err != nil {
 		return ch, err
 	}
-	if len(o.Source.given()) > 0 {
+	if len(o.Source.given()) > 0 && gopassPath == "" {
 		v.apply(&next)
 	}
 	if err := kindValueMatch(o.ID, next); err != nil {
@@ -515,23 +547,82 @@ func (a *App) LoginEdit(ctx context.Context, o LoginEditOptions) (LoginChange, e
 		return ch, err
 	}
 	if loginEqual(cur, next) && v.pasted == "" {
-		return ch, apperr.Usage("nothing to change: give a source flag, --agent, --kind, --account or --provider")
+		return ch, apperr.Usage("nothing to change: give a source flag (" + flagPromptToken + " pastes a new token at a hidden prompt), --agent, --kind, --account or --provider")
 	}
 	ch.Warnings = shapeWarnings(v, next.Kind, agents)
-	if v.pasted != "" {
+	switch {
+	case gopassPath != "":
+		w := login.NewGopassWriter(a.d.RunProgram, a.d.GopassBinary)
+		if err := w.ReplaceFirstLine(ctx, "login "+o.ID, gopassPath, v.pasted); err != nil {
+			return ch, err
+		}
+	case v.pasted != "":
 		if err := login.WriteStored(ctx, a.paths, o.ID, v.pasted); err != nil {
 			return ch, err
 		}
 	}
-	if err := config.EditConfig(ctx, a.paths, func(d *jsonc.Doc) error { return editLoginDoc(d, o.ID, cur, next) }); err != nil {
-		return ch, err
+	if !loginEqual(cur, next) {
+		if err := config.EditConfig(ctx, a.paths, func(d *jsonc.Doc) error { return editLoginDoc(d, o.ID, cur, next) }); err != nil {
+			return ch, err
+		}
 	}
 	if cur.Stored && !next.Stored {
 		if err := login.DeleteStored(ctx, a.paths, o.ID); err != nil {
 			return ch, err
 		}
 	}
-	return a.changed(ch, o.ID)
+	ch, err = a.changed(ch, o.ID)
+	if err != nil || !o.Source.Prompt {
+		return ch, err
+	}
+	return a.checkPrompted(ctx, ch, o)
+}
+
+// promptTarget says where login edit --prompt-token writes login name's
+// new token: the entry path of a ${gopass:PATH} reference, or "" for
+// tokens.jsonc (a stored login, or a plain value in config, which moves
+// there as with --stdin). Any other reference is refused: agx cannot
+// write to a command, a variable or another plugin's store.
+func promptTarget(name string, cur config.Login) (string, error) {
+	if cur.Stored || cur.Token == "" {
+		return "", nil
+	}
+	if p, ok := login.GopassPath(cur.Token); ok {
+		return p, nil
+	}
+	src := login.DescribeRef(cur.Token)
+	where := ""
+	switch src.Type {
+	case login.SourcePlain:
+		return "", nil
+	case login.SourceCommand:
+		where = "a $(...) command (" + src.Detail + ")"
+	case login.SourceEnv:
+		where = "${" + src.Detail + "}"
+	default:
+		where = "a ${" + src.Detail + ":...} reference, and agx can write only a token that is exactly one ${gopass:PATH} reference"
+	}
+	return "", apperr.Unsupported(fmt.Sprintf("login %s reads its token from %s; agx cannot write there", name, where)).
+		WithHint("change the token where it lives, or replace the reference with a pasted token: pbpaste | agx login edit --id " + name + " " + flagStdin)
+}
+
+// checkPrompted resolves the login again after a prompted token was
+// written and runs login check on it (probe cost Q unless NoProbe), so
+// a mistyped or rejected token shows at once. A failed check is the
+// command's error, saying the token was saved.
+func (a *App) checkPrompted(ctx context.Context, ch LoginChange, o LoginEditOptions) (LoginChange, error) {
+	cfg, err := a.Config()
+	if err != nil {
+		return ch, err
+	}
+	row := a.checkOne(ctx, o.ID, cfg.Config.Logins[o.ID], o.NoProbe)
+	ch.Check = &row
+	if row.err == nil {
+		return ch, nil
+	}
+	e := apperr.As(row.err)
+	return ch, apperr.Wrap(row.err, e.Code, apperr.ClassFailure, e.Message+" (the new token is saved)").
+		WithHint("agx login check --id " + o.ID + "   (again, after fixing it: agx login edit --id " + o.ID + " " + flagPromptToken + ")")
 }
 
 // kindValueMatch refuses a kind change that leaves the value of the other

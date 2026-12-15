@@ -31,6 +31,7 @@ import (
 	"github.com/ubgo/agx/internal/datefmt"
 	"github.com/ubgo/agx/internal/picker"
 	"github.com/ubgo/agx/internal/render"
+	"github.com/ubgo/agx/internal/run"
 )
 
 // envColumns is the conventional terminal-width variable, used when
@@ -75,6 +76,10 @@ const (
 	annCost      = "agx.cost"
 	annLaunching = "agx.launching"
 	annFields    = "agx.fields"
+	// annSecretWords marks a command whose stray words may be a token
+	// (login add and edit: `--prompt-token VALUE`); their refusal never
+	// repeats the word.
+	annSecretWords = "agx.secret-words"
 )
 
 // Cost classes (spec 14.4), shown in help --json.
@@ -121,6 +126,7 @@ func (c *cliCtx) App() *app.App {
 		c.a = app.New(app.Deps{
 			Host: c.env.Host, Lookup: c.env.Lookup, Cwd: c.env.Cwd, ConfigFlag: c.g.Config,
 			Picker: pk, Stdin: c.env.Stdin, Self: c.env.Self, Timeout: c.g.Timeout,
+			RunProgram: run.Capture,
 			AliasCheck: c.aliasCheck,
 		})
 	}
@@ -244,7 +250,13 @@ func checkBareWords(cmd *cobra.Command, args []string) error {
 		n = d
 	}
 	if n > 0 {
-		return apperr.Usage("unexpected argument " + quote(args[0]) + "; every input is a named flag (see agx " + commandPath(cmd) + " --help)")
+		word := quote(args[0])
+		if cmd.Annotations[annSecretWords] == "true" {
+			// It may be a token typed after a flag that takes none; a
+			// token never reaches output (principle 12).
+			word = "(not shown: it may be a token)"
+		}
+		return apperr.Usage("unexpected argument " + word + "; every input is a named flag (see agx " + commandPath(cmd) + " --help)")
 	}
 	return nil
 }

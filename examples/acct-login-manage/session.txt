@@ -66,6 +66,15 @@ $ agx login edit --id spare --login-setup
 agx: no terminal: --login-setup runs the setup command, then asks you to paste the token it prints; pipe the token with --stdin
 [exit 2]
 
+$ agx login edit --id carol --prompt-token
+agx: no terminal: --prompt-token asks for the token at a hidden prompt; pipe it with --stdin (pbpaste | agx login edit --id carol --stdin)
+[exit 2]
+
+$ agx login edit --id derek --prompt-token
+agx: login derek reads its token from a $(...) command (gopass); agx cannot write there
+  change the token where it lives, or replace the reference with a pasted token: pbpaste | agx login edit --id derek --stdin
+[exit 4]
+
 $ agx login list
 NAME           AGENTS  KIND            SOURCE                 DETECTED  ACCOUNT
 carol          claude  oauth-token     reference gopass       —         —
