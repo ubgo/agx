@@ -171,6 +171,9 @@ type UsageRow struct {
 	// PlanLabel is a home's plan as its login on disk names it ("Max
 	// (20x)"); "" for a login row or when unknown.
 	PlanLabel string `json:"plan_label,omitempty"`
+	// PlanStale is true when PlanLabel comes from a stale login (expired
+	// or refused): it is the plan as of the login's last refresh.
+	PlanStale bool `json:"plan_stale,omitempty"`
 	// Source is where the windows came from.
 	Source RowSource `json:"source"`
 	// ObservedAt is when the reading was taken (server time for live,
@@ -181,6 +184,10 @@ type UsageRow struct {
 	// Status is the outcome; Reason says more for anything but ok.
 	Status RowStatus `json:"status"`
 	Reason string    `json:"reason,omitempty"`
+	// Fix is how to refresh a home's stale login (status expired or
+	// rejected): "run codex once to refresh it, or codex login". agx
+	// never refreshes a vendor's login itself.
+	Fix string `json:"fix,omitempty"`
 	// Left is 100 minus the highest window percent: what is left before
 	// the first cap; nil when there are no windows (never a fake 100).
 	Left *float64 `json:"left,omitempty"`
@@ -195,7 +202,12 @@ type UsageWindow struct {
 	// Class buckets the window by length: short (the 5-hour session),
 	// day, week, month or unknown (agentio.WindowClass names).
 	Class string `json:"class"`
-	// Label is the vendor's or agentio's label ("5h", "7d", "session").
+	// Kind is plan (a limit of the plan) or extra (pay-as-you-go spending
+	// beyond the plan, Claude's Extra usage, which never blocks):
+	// agentio.WindowKind names.
+	Kind string `json:"kind"`
+	// Label is the vendor's or agentio's label ("5h", "7d", "session",
+	// "Extra usage").
 	Label string `json:"label,omitempty"`
 	// Scope is the model or surface the limit is for; "" = all usage.
 	Scope string `json:"scope,omitempty"`
@@ -577,7 +589,11 @@ func outcome(rows []UsageRow) error {
 	network := true
 	for _, r := range rows {
 		if r.Status.Failed() {
-			failed = append(failed, r.Name+" ("+string(r.Status)+")")
+			what := string(r.Status)
+			if r.Fix != "" {
+				what += ": " + staleLoginWord + "; " + r.Fix
+			}
+			failed = append(failed, r.Name+" ("+what+")")
 			network = network && (r.Status == StatusNetwork || r.Status == StatusRateLimited)
 		}
 	}

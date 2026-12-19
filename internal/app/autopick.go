@@ -180,10 +180,11 @@ func skipText(s pick.Skip) string {
 // percent decides, lowest wins) plus one rule pick's default lacks: a
 // candidate with a plan window at its cap or refused has no headroom at
 // all and is skipped with "rate-limited, resets <time>" (edge 13),
-// instead of being chosen when every candidate is full. Extra usage and
-// window kinds agx does not know neither score nor block
-// (usage_limits.go). Its name is MaxPercent's, since the score is the
-// same for plan windows, so the explanation reads "auto → work (max 5%)".
+// instead of being chosen when every candidate is full. Extra usage
+// (agentio.WindowExtra, which pick.MaxPercent leaves out too) and window
+// kinds agx does not know neither score nor block (usage_limits.go). Its
+// name is MaxPercent's, since the score is the same for plan windows, so
+// the explanation reads "auto → work (max 5%)".
 type headroom struct{}
 
 // Name is MaxPercent's name.
@@ -195,12 +196,12 @@ func (headroom) Score(c pick.Candidate) (float64, bool, string) {
 	score := 0.0
 	var full *agentio.Window
 	for i, w := range c.Usage.Windows {
-		cl := w.Class().String()
-		if !planWindow(cl) {
+		cl, k := w.Class().String(), w.Kind.String()
+		if !planWindow(cl, k) {
 			continue
 		}
 		score = max(score, w.Percent)
-		if full == nil && windowBlocks(cl, w.Status, w.Percent) {
+		if full == nil && windowBlocks(cl, k, w.Status, w.Percent) {
 			full = &c.Usage.Windows[i]
 		}
 	}

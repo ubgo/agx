@@ -35,7 +35,7 @@ personal  claude           ~/.claude  cached 20d ago  stale: reading is 20d old;
           All models       42%        resets Wed 4 Nov 06:00
 ```
 
-The `status` of a row is one of: `ok`, `limit-reached` (a plan window refuses requests: the 5-hour, a daily or the all-models weekly window at 100% or `rejected` by the vendor; [which windows can block](#which-windows-can-block)), `per-token` (every profile on the home has `"billing": "api"`, so there are no windows), `unsupported` (the agent has no usage; the reason says why), `no-cache` and `stale` (only with `--cached`), or a failure: `rate-limited`, `expired`, `not-logged-in`, `rejected`, `scope-limited`, `home-missing`, `secret`, `network`, `error`.
+The `status` of a row is one of: `ok`, `limit-reached` (a plan window refuses requests: the 5-hour, a daily or the all-models weekly window at 100% or `rejected` by the vendor; [which windows can block](#which-windows-can-block)), `per-token` (every profile on the home has `"billing": "api"`, so there are no windows), `unsupported` (the agent has no usage; the reason says why), `no-cache` and `stale` (only with `--cached`), or a failure: `rate-limited`, `expired`, `not-logged-in`, `rejected`, `scope-limited`, `home-missing`, `secret`, `network`, `error`. On a home, `expired` and `rejected` mean its saved login is stale ([when a home's login is stale](#when-a-homes-login-is-stale)).
 
 ## Step 2: add the plan
 
@@ -47,7 +47,7 @@ $ agx usage --cached --profile personal --json --field data.*.status
 ["stale"]
 
 $ agx usage --cached --profile personal --json --field data.0.windows --tz UTC
-[{"class":"short","label":"Current session","percent":6,"resets_at":"2026-10-28T12:59:59.902135Z","reset":"Wed 28 Oct 13:00"},{"class":"week","label":"All models","percent":42,"resets_at":"2026-11-04T05:59:59.902151Z","reset":"Wed 4 Nov 06:00"}]
+[{"class":"short","kind":"plan","label":"Current session","percent":6,"resets_at":"2026-10-28T12:59:59.902135Z","reset":"Wed 28 Oct 13:00"},{"class":"week","kind":"plan","label":"All models","percent":42,"resets_at":"2026-11-04T05:59:59.902151Z","reset":"Wed 4 Nov 06:00"}]
 
 $ agx usage --cached --plan --profile personal --json --field data.0.plan
 {"plan":"Max","source":"cached"}
@@ -282,6 +282,21 @@ alice  claude  login alice  probe
 ```
 
 That row is `ok` with 100% left, and a pool picks alice.
+
+In `--json` each window has a `kind`: `plan` for a plan window, `extra` for Extra usage (agentio marks it, from the usage endpoint's `extra_usage` and the probe's `overage` headers alike). A script that sums or compares windows itself should skip `extra` windows, as agx does.
+
+## When a home's login is stale
+
+agx never refreshes an agent's own login: the agent refreshes it on its next run. A home left unused for days can hold an access token that has expired, or that the vendor no longer accepts. Its row then says the login is stale and how to bring it back, and the plan named by the old login is marked `(stale)`: it is the plan as of the last refresh, not necessarily now.
+
+```text
+agx: no row answered: codex (rejected: stale login; run codex once to refresh it, or codex login)
+```
+
+- `expired`: the access token saved in the home is past its expiry; agx sends no request (`stale login: the saved access token expired at 2026-12-13T09:00:00Z; …`).
+- `rejected`: the vendor refused the saved token (`stale login: the server refused the saved access token; …`).
+
+Run the agent once in that home (for a profile on another home, `agx run --profile NAME`), or log in again with the command shown; a non-default home's command carries its home variable (`CODEX_HOME=… codex login`). In `--json` the row has `fix` (that sentence) and `plan_stale: true`. `agx profile list` reads the same login from disk: an expired one shows `expired`, the plan with `(stale)` and the fix under the table. A token the vendor refuses before its expiry looks fine on disk, so only `agx usage` can tell.
 
 ## Try it
 

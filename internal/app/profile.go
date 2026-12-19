@@ -78,6 +78,12 @@ type ProfileRow struct {
 	// ExpiresAt is when the home login's access credential expires; nil
 	// when unknown.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// PlanStale is true when PlanLabel comes from an expired login: it is
+	// the plan as of that login's last refresh, not necessarily now.
+	PlanStale bool `json:"plan_stale,omitempty"`
+	// Fix is how to refresh an expired home login: "run codex once to
+	// refresh it, or codex login". agx never refreshes it itself.
+	Fix string `json:"fix,omitempty"`
 }
 
 // LoginState is a home login's local state in profile list. Closed set.
@@ -156,7 +162,8 @@ func (a *App) fillHomeLogin(reg *agents.Registry, row *ProfileRow, p config.Prof
 	if !ok {
 		return
 	}
-	id, err := ir.Identity(resolve.HomeOf(ag, dir, name))
+	home := resolve.HomeOf(ag, dir, name)
+	id, err := ir.Identity(home)
 	if err != nil {
 		return
 	}
@@ -166,7 +173,10 @@ func (a *App) fillHomeLogin(reg *agents.Registry, row *ProfileRow, p config.Prof
 	case !id.LoggedIn:
 		row.State = LoginStateNone
 	case id.Expired(a.Now()):
+		// A stale login: the plan it names is as of its last refresh.
 		row.State = LoginStateExpired
+		row.PlanStale = row.PlanLabel != ""
+		row.Fix = staleLoginFix(ag, home)
 	default:
 		row.State = LoginStateOK
 	}

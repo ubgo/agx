@@ -16,7 +16,7 @@ var usageFields = []string{
 	"data.*.kind", "data.*.name", "data.*.agent", "data.*.home", "data.*.profile", "data.*.profiles",
 	"data.*.login", "data.*.account", "data.*.source", "data.*.observed_at", "data.*.age",
 	"data.*.status", "data.*.reason", "data.*.left", "data.*.windows", "data.*.plan",
-	"data.*.index", "data.*.plan_label",
+	"data.*.index", "data.*.plan_label", "data.*.plan_stale", "data.*.fix",
 }
 
 // usageCmd is agx usage (spec 13.1): live by default (cost N, one request

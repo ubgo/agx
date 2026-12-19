@@ -340,7 +340,9 @@ $ agx help --json --field data.commands.23.name --field data.commands.23.cost --
     "data.*.windows",
     "data.*.plan",
     "data.*.index",
-    "data.*.plan_label"
+    "data.*.plan_label",
+    "data.*.plan_stale",
+    "data.*.fix"
   ]
 }
 ```

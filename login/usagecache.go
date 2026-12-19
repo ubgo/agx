@@ -68,6 +68,9 @@ type UsageEntry struct {
 type UsageCacheWindow struct {
 	// Class is the agentio window class ("short", "week").
 	Class string `json:"class"`
+	// Kind is the agentio window kind ("plan", "extra"); "" in an entry an
+	// older agx wrote, which reads as plan.
+	Kind string `json:"kind,omitempty"`
 	// Scope is the model the window is limited to; "" = all usage.
 	Scope    string     `json:"scope,omitempty"`
 	Percent  float64    `json:"percent"`

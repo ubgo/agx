@@ -32,7 +32,7 @@ agx usage --json --field data.*.profile --field data.*.left
 
 The default view is one block per home or login: the account in bold, its plan, profile, agent and home, then one bar per window (`█` used, `░` left; blue, amber from 80%, red at the cap) with its percent and reset. `--table` prints one row per home or login in these columns: `#` (the login's or home's place in the config file, kept under `--sort`), `LOGIN` (`PROFILE` for homes), `PROVIDER`, `ACCOUNT`, `5H USED`, `5H RESETS`, `WEEKLY USED`, `WEEKLY RESETS`, `RESET DAY`, `RESETS ON`, a `USED`/`RESETS` pair per model window, `LEFT` and `STATUS` (the status words alone, such as `expired` or `limit reached`); under it a `Weekly resets:` line sums, per weekday, the weekly use that comes back then, and each row's reason follows as `  name: reason`. Colours (bold header, dim `#`, coloured `LEFT` and `STATUS`) appear on a terminal; `--color never`, `NO_COLOR` or a pipe turn them off, `--color always` forces them.
 
-Each row has a `status`: `ok`, `limit-reached` (an all-models 5-hour, daily or weekly window at 100% or refused; Extra usage and window kinds agx does not know never set it, see [which windows can block](../guides/usage.md#which-windows-can-block)), `per-token`, `unsupported`, `no-cache` or `stale` are answers; `rate-limited`, `expired`, `not-logged-in`, `rejected`, `scope-limited`, `home-missing`, `secret`, `network` and `error` are failures.
+Each row has a `status`: `ok`, `limit-reached` (an all-models 5-hour, daily or weekly window at 100% or refused; Extra usage and window kinds agx does not know never set it, see [which windows can block](../guides/usage.md#which-windows-can-block)), `per-token`, `unsupported`, `no-cache` or `stale` are answers; `rate-limited`, `expired`, `not-logged-in`, `rejected`, `scope-limited`, `home-missing`, `secret`, `network` and `error` are failures. A home row that is `expired` or `rejected` has a stale login: its `reason` starts with `stale login:`, `fix` says how to refresh it (`run codex once to refresh it, or codex login`), `plan_stale` is true when it names a plan, and the command's error repeats the fix ([when a home's login is stale](../guides/usage.md#when-a-homes-login-is-stale)). Each window has `class` (by length), `kind` (`plan`, or `extra` for Claude's Extra usage, which never blocks), `label`, `percent`, the reset and, from a probe, `id`, `status` and `binding`.
 
 ### Cached readings
 
@@ -54,7 +54,7 @@ $ agx usage --cached --profile personal --json --field data.*.status
 ["stale"]
 
 $ agx usage --cached --profile personal --json --field data.0.windows --tz UTC
-[{"class":"short","label":"Current session","percent":6,"resets_at":"2026-10-28T12:59:59.902135Z","reset":"Wed 28 Oct 13:00"},{"class":"week","label":"All models","percent":42,"resets_at":"2026-11-04T05:59:59.902151Z","reset":"Wed 4 Nov 06:00"}]
+[{"class":"short","kind":"plan","label":"Current session","percent":6,"resets_at":"2026-10-28T12:59:59.902135Z","reset":"Wed 28 Oct 13:00"},{"class":"week","kind":"plan","label":"All models","percent":42,"resets_at":"2026-11-04T05:59:59.902151Z","reset":"Wed 4 Nov 06:00"}]
 
 $ agx usage --cached --plan --profile personal --json --field data.0.plan
 {"plan":"Max","source":"cached"}

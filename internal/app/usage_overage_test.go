@@ -18,6 +18,11 @@ import (
 	"github.com/ubgo/agx/pool"
 )
 
+// extraUsageLabel is how agx shows Claude's Extra usage window: agentio
+// labels it so from both the usage endpoint and the probe's overage
+// headers (agentio claude v0.1.5; agx v0.4.27 relabelled it itself).
+const extraUsageLabel = "Extra usage"
+
 // Which usage windows may block an account. Claude answers with plan
 // windows (the 5-hour session "5h", the weekly "7d", a per-model weekly
 // such as "7d_oi") and, when Extra usage is on, an "overage" window:
@@ -113,7 +118,7 @@ func probedEntry(u agentio.Usage, model string) (UsageRow, login.UsageEntry) {
 	setUsage(&r, u, nil, SourceProbe)
 	e := login.UsageEntry{Agent: string(claude.ID), Status: string(r.Status), ProbedAt: agenttest.FixedNow(), Model: modelKey(model)}
 	for _, w := range r.Windows {
-		e.Windows = append(e.Windows, login.UsageCacheWindow{Class: w.Class, Scope: w.Scope, Percent: w.Percent, ResetsAt: w.ResetsAt,
+		e.Windows = append(e.Windows, login.UsageCacheWindow{Class: w.Class, Kind: w.Kind, Scope: w.Scope, Percent: w.Percent, ResetsAt: w.ResetsAt,
 			ID: w.ID, Status: w.Status, Binding: w.Binding})
 	}
 	return r, e
@@ -230,7 +235,7 @@ func TestProbeOverageLabelledExtraUsage(t *testing.T) {
 	}
 	r, _ := probedEntry(u, "")
 	w := r.Windows[len(r.Windows)-1]
-	if w.Label != extraUsageLabel || w.ID != winOverage || w.Percent != 100 || w.Status != stReject || w.ResetsAt == nil || !w.ResetsAt.Equal(overageReset) {
+	if w.Label != extraUsageLabel || w.Kind != agentio.WindowExtra.String() || w.ID != winOverage || w.Percent != 100 || w.Status != stReject || w.ResetsAt == nil || !w.ResetsAt.Equal(overageReset) {
 		t.Errorf("overage window %+v", w)
 	}
 }
@@ -286,7 +291,7 @@ func TestUsageMemberWithExtraUsageUsedUp(t *testing.T) {
 	}
 	found := false
 	for _, w := range r.Windows {
-		found = found || (w.Label == extraUsageLabel && w.Percent == 100 && w.Status == stReject)
+		found = found || (w.Label == extraUsageLabel && w.Kind == agentio.WindowExtra.String() && w.Percent == 100 && w.Status == stReject)
 	}
 	if !found {
 		t.Errorf("no Extra usage window in %+v", r.Windows)
@@ -349,5 +354,34 @@ func TestAutoPickIgnoresExtraUsage(t *testing.T) {
 		if score != c.score || ok != c.ok || (!ok && !strings.HasPrefix(reason, "rate-limited")) {
 			t.Errorf("%s: score %g ok %v %q", c.name, score, ok, reason)
 		}
+	}
+}
+
+// TestExtraKindNeverBlocks: agx takes agentio's marking of Extra usage
+// (Window.Kind WindowExtra), not only the window's length: an Extra
+// usage window with a plan-like length (a week) used up and refused
+// still leaves the row ok, LEFT on the plan windows, the auto-pick score
+// on the plan windows, and a cache entry carrying it usable; a cache
+// entry an older agx wrote without a kind reads as plan.
+func TestExtraKindNeverBlocks(t *testing.T) {
+	week := 7 * 24 * time.Hour
+	u := agentio.Usage{Agent: claude.ID, Billing: agentio.BillingSubscription, Windows: []agentio.Window{
+		{Length: 5 * time.Hour, Label: "Current session", Percent: 20, ResetsAt: &sessionReset, Status: stAllowed},
+		{Length: week, Label: extraUsageLabel, Percent: 100, ResetsAt: &overageReset, Status: stReject, Kind: agentio.WindowExtra},
+	}}
+	r, e := probedEntry(u, "")
+	finishRow(&r, time.UTC, agenttest.FixedNow())
+	if r.Status != StatusOK || r.Left == nil || *r.Left != 80 || r.Windows[1].Kind != agentio.WindowExtra.String() || r.Windows[0].Kind != agentio.WindowPlan.String() {
+		t.Errorf("row %s left %s windows %+v", r.Status, fmtLeft(r.Left), r.Windows)
+	}
+	if score, ok, reason := (headroom{}).Score(pick.Candidate{Usage: u}); score != 20 || !ok {
+		t.Errorf("auto-pick score %g ok %v %q", score, ok, reason)
+	}
+	if got := cachedStatus(e); got != string(StatusOK) {
+		t.Errorf("cached status %s, want ok", got)
+	}
+	e.Windows[1].Kind = ""
+	if got := cachedStatus(e); got != string(StatusLimit) {
+		t.Errorf("kindless cached week at 100%% rejected: %s, want %s (read as plan)", got, StatusLimit)
 	}
 }

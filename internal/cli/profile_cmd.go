@@ -67,7 +67,7 @@ func (c *cliCtx) profileListCmd() *cobra.Command {
 	f.BoolVar(&o.Discovered, "discovered", false, "list agent homes found on this machine")
 	f.StringArrayVar(&o.Search, "search", nil, "with --discovered: also look in this folder and its sub-folders (repeat)")
 	return fields(cmd, "data.*.name", "data.*.agent", "data.*.home", "data.*.default", "data.*.billing", "data.*.login", "data.*.home_exists", "data.*.plan",
-		"data.*.account", "data.*.plan_label", "data.*.state", "data.*.expires_at",
+		"data.*.account", "data.*.plan_label", "data.*.state", "data.*.expires_at", "data.*.plan_stale", "data.*.fix",
 		"data.*.path", "data.*.profiles", "data.*.found_by", "data.*.looks_like_home")
 }
 
@@ -82,6 +82,13 @@ const (
 	accountSep = " · "
 	// homeMissingNote follows a home folder that does not exist.
 	homeMissingNote = " (missing)"
+	// staleMark follows a plan read from an expired login: the plan as of
+	// its last refresh ("Free (stale)").
+	staleMark = " (stale)"
+	// staleLoginText starts the note under the table for an expired login.
+	staleLoginText = "stale login"
+	// staleNoteIndent starts each stale-login note.
+	staleNoteIndent = "  "
 )
 
 // loginStateTones colours STATE: ok blue, a login to fix amber.
@@ -112,6 +119,9 @@ func profileListText(w io.Writer, rows []app.ProfileRow, plan bool, now time.Tim
 		account := r.Account
 		if r.PlanLabel != "" {
 			account = strings.TrimPrefix(account+accountSep+r.PlanLabel, accountSep)
+			if r.PlanStale {
+				account += staleMark
+			}
 		}
 		state := string(r.State)
 		if r.State == app.LoginStateOK && r.ExpiresAt != nil {
@@ -124,7 +134,18 @@ func profileListText(w io.Writer, rows []app.ProfileRow, plan bool, now time.Tim
 		}
 		cells = append(cells, row)
 	}
-	return render.StyledTable(w, header, cells, st)
+	if err := render.StyledTable(w, header, cells, st); err != nil {
+		return err
+	}
+	// An expired login says how to refresh it, one line per profile
+	// under the table (agx never refreshes a vendor's login itself).
+	ew := textout.New(w)
+	for _, r := range rows {
+		if r.Fix != "" {
+			ew.Line(st.Paint(render.ToneWarn, staleNoteIndent+r.Name+": "+staleLoginText+"; "+r.Fix))
+		}
+	}
+	return ew.Err()
 }
 
 // discoveredText renders profile list --discovered like spec 6.2.

@@ -244,6 +244,10 @@ The session's key helper had no key to hand out, so it gave Claude `agx-no-accou
 
 `API Error: Request rejected (429)` mid-task means the account ran out before the next key refresh. Claude does not retry it on another key: type `continue`. The first `continue` can fail once more (the request that fetches the new key still uses the old one); the next runs on the new account. `/status` shows only `apiKeyHelper` throughout; `! agx whoami` shows the login in use. See [when an account runs out mid-task](guides/login-pool.md#when-an-account-runs-out-mid-task).
 
+### "codex (rejected: stale login; run codex once to refresh it, or codex login)"
+
+The Codex home's saved login is stale: its access token expired (`expired`), or ChatGPT refused it (`rejected`), typically after the home went unused for days. agx never refreshes Codex's login itself, so run Codex once in that home (`codex exec "hi"`, or `agx run --profile NAME`), which refreshes the tokens in `auth.json`, or log in again with the command shown (`codex login`, with `CODEX_HOME=…` for a non-default home). The plan `agx usage` and `agx profile list` show for that home is marked `(stale)`: it comes from the old login, so a plan changed since (Free to Pro) shows only after the refresh. Before v0.4.28 the row said only `rejected` and the old plan looked current. See [when a home's login is stale](guides/usage.md#when-a-homes-login-is-stale).
+
 ### "pool pick is for pool logins; login NAME is …"
 
 `agx pool pick` and `agx pool show` read a pool login; NAME is a token login (exit 2). `agx pool list` shows the pools. The message says which agents can have a pool today (from their capabilities) and, for another agent's login, why it cannot. `agx login list` shows the kinds.
