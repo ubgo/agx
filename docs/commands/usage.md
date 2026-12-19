@@ -32,7 +32,7 @@ agx usage --json --field data.*.profile --field data.*.left
 
 The default view is one block per home or login: the account in bold, its plan, profile, agent and home, then one bar per window (`█` used, `░` left; blue, amber from 80%, red at the cap) with its percent and reset. `--table` prints one row per home or login in these columns: `#` (the login's or home's place in the config file, kept under `--sort`), `LOGIN` (`PROFILE` for homes), `PROVIDER`, `ACCOUNT`, `5H USED`, `5H RESETS`, `WEEKLY USED`, `WEEKLY RESETS`, `RESET DAY`, `RESETS ON`, a `USED`/`RESETS` pair per model window, `LEFT` and `STATUS` (the status words alone, such as `expired` or `limit reached`); under it a `Weekly resets:` line sums, per weekday, the weekly use that comes back then, and each row's reason follows as `  name: reason`. Colours (bold header, dim `#`, coloured `LEFT` and `STATUS`) appear on a terminal; `--color never`, `NO_COLOR` or a pipe turn them off, `--color always` forces them.
 
-Each row has a `status`: `ok`, `limit-reached`, `per-token`, `unsupported`, `no-cache` or `stale` are answers; `rate-limited`, `expired`, `not-logged-in`, `rejected`, `scope-limited`, `home-missing`, `secret`, `network` and `error` are failures.
+Each row has a `status`: `ok`, `limit-reached` (an all-models 5-hour, daily or weekly window at 100% or refused; Extra usage and window kinds agx does not know never set it, see [which windows can block](../guides/usage.md#which-windows-can-block)), `per-token`, `unsupported`, `no-cache` or `stale` are answers; `rate-limited`, `expired`, `not-logged-in`, `rejected`, `scope-limited`, `home-missing`, `secret`, `network` and `error` are failures.
 
 ### Cached readings
 

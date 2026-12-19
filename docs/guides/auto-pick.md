@@ -10,7 +10,7 @@ You want this when you run out of a plan's five-hour or weekly window often and 
 |---|---|---|
 | when it picks | once, at launch | each time Claude asks for a key (every `key_ttl`, 60 s), while the session runs |
 | candidates | every token login serving the agent | the pool's `own` and `shared` members |
-| rule | lowest highest-window percent wins; a window at 100% skips | the most room to lose per hour first (by default), own before shared, teammates' accounts only up to their caps and within the borrow window, a pick per session ([how the pool chooses](pool-rules.md)) |
+| rule | lowest highest-plan-window percent wins; a plan window at 100% or refused skips | the most room to lose per hour first (by default), own before shared, teammates' accounts only up to their caps and within the borrow window, a pick per session ([how the pool chooses](pool-rules.md)) |
 | usage | probes every candidate, every launch | probes members once per `usage_max_age`, shared by every session through a cache |
 | agents | Claude Code (Codex homes with `--auto-profile`) | Claude Code |
 
@@ -31,7 +31,7 @@ You want this when you run out of a plan's five-hour or weekly window often and 
 
 ## What headroom means
 
-Each candidate's usage has windows (Claude: the five-hour session and the weekly windows). Its score is its highest window percent, and the lowest score wins: a home at 5% of its session and 30% of its week (score 30) beats one at 1% and 62% (score 62). A candidate with any window at 100% has no headroom and is skipped as `rate-limited, resets HH:MM`, even when every candidate is full.
+Each candidate's usage has windows (Claude: the five-hour session and the weekly windows). Its score is its highest window percent, and the lowest score wins: a home at 5% of its session and 30% of its week (score 30) beats one at 1% and 62% (score 62). A candidate with a plan window at 100%, or one the vendor answers `rejected`, has no headroom and is skipped as `rate-limited, resets HH:MM`, even when every candidate is full. Only the plan windows (5-hour, daily, weekly, all models or one model) count: Claude's Extra usage window and window kinds agx does not know neither raise the score nor skip a candidate ([which windows can block](usage.md#which-windows-can-block)).
 
 Candidates are skipped, never silently dropped, when:
 

@@ -620,7 +620,7 @@ Candidates (ready accounts in pick order):
 In short ([How the pool chooses](pool-rules.md) has every detail):
 
 1. **Force.** `--pool-force`, else the pool's `force`, wins and every rule is ignored; `--pool-only` keeps the rules for its one member.
-2. **Usable.** A member is skipped for any listed reason: disabled, no reading, a per-use API key, a status other than `ok`, the 5-hour cutoff, a cap reached, or a per-model weekly window of the session's model at its cap or refused.
+2. **Usable.** A member is skipped for any listed reason: disabled, no reading, a per-use API key, a status other than `ok`, the 5-hour cutoff, a cap reached, or a per-model weekly window of the session's model at its cap or refused. Only the plan windows (5-hour, weekly, per-model) can block: an account whose Extra usage is used up (`Extra usage 100% rejected`) but whose plan has room stays usable.
 3. **Tiers.** While one of your own members is usable, a teammate's member joins only when its week resets within `shared_borrow_window`; the others `WAIT`.
 4. **Weekly relax.** Over the last 24 hours before a member's weekly reset its weekly cap rises to 95, since that room is lost at the reset anyway; the 5-hour cap never rises.
 5. **Order.** Members whose weekly reset is within a day and that have at least 2% of room go first, soonest reset first; then the most room to lose per hour (`order: "urgency"`). Or the soonest reset first (`"deadline"`).

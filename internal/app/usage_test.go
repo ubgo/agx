@@ -58,7 +58,20 @@ type account struct {
 	fable *float64
 	// fableRejected answers 7d_oi with status rejected.
 	fableRejected bool
+	// sessionStatus and weeklyStatus are the 5h and 7d -status headers
+	// ("allowed", "allowed_warning", "rejected"); "" sends none.
+	sessionStatus, weeklyStatus string
+	// overage is the percent of Extra usage (pay-as-you-go beyond the
+	// plan): the probe's overage window and the usage endpoint's
+	// extra_usage block; nil = Extra usage is off and neither is sent.
+	overage *float64
+	// overageStatus is the overage window's -status header.
+	overageStatus string
 }
+
+// overageReset is when the fake overage window resets: the first of
+// the next month, as the vendor's monthly Extra usage does.
+var overageReset = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // resets are the account's window resets (the fixed ones by default).
 func (acc account) resets() (session, week time.Time) {
@@ -122,8 +135,12 @@ func (fv *fakeVendor) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(acc.status)
 			return
 		}
-		_, _ = fmt.Fprintf(w, `{"limits":[{"kind":"session","group":"session","percent":%g,"resets_at":%q},{"kind":"weekly_all","group":"weekly","percent":%g,"resets_at":%q}]}`,
-			acc.session, sessionReset.Format(time.RFC3339), acc.weekly, weeklyReset.Format(time.RFC3339)) // a test server write error surfaces as the client's error
+		extra := ""
+		if acc.overage != nil {
+			extra = fmt.Sprintf(`,"extra_usage":{"is_enabled":true,"utilization":%g}`, *acc.overage)
+		}
+		_, _ = fmt.Fprintf(w, `{"limits":[{"kind":"session","group":"session","percent":%g,"resets_at":%q},{"kind":"weekly_all","group":"weekly","percent":%g,"resets_at":%q}]%s}`,
+			acc.session, sessionReset.Format(time.RFC3339), acc.weekly, weeklyReset.Format(time.RFC3339), extra) // a test server write error surfaces as the client's error
 	case "/api/oauth/profile":
 		_, _ = fmt.Fprint(w, `{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_20x","billing_type":"stripe_subscription","subscription_status":"active","subscription_created_at":"2025-01-02T00:00:00Z"}}`) // as above
 	case "/v1/messages":
@@ -163,6 +180,13 @@ func (fv *fakeVendor) serve(w http.ResponseWriter, r *http.Request) {
 			h.Set("anthropic-ratelimit-unified-5h-reset", strconv.FormatInt(sess.Unix(), 10))
 			h.Set("anthropic-ratelimit-unified-7d-utilization", strconv.FormatFloat(acc.weekly/100, 'f', -1, 64))
 			h.Set("anthropic-ratelimit-unified-7d-reset", strconv.FormatInt(week.Unix(), 10))
+			setIf(h, "anthropic-ratelimit-unified-5h-status", acc.sessionStatus)
+			setIf(h, "anthropic-ratelimit-unified-7d-status", acc.weeklyStatus)
+			if acc.overage != nil {
+				h.Set("anthropic-ratelimit-unified-overage-utilization", strconv.FormatFloat(*acc.overage/100, 'f', -1, 64))
+				h.Set("anthropic-ratelimit-unified-overage-reset", strconv.FormatInt(overageReset.Unix(), 10))
+				setIf(h, "anthropic-ratelimit-unified-overage-status", acc.overageStatus)
+			}
 			if acc.fable != nil && strings.Contains(body.Model, "fable") {
 				h.Set("anthropic-ratelimit-unified-7d_oi-utilization", strconv.FormatFloat(*acc.fable/100, 'f', -1, 64))
 				h.Set("anthropic-ratelimit-unified-7d_oi-reset", strconv.FormatInt(week.Add(-24*time.Hour).Unix(), 10))
@@ -181,6 +205,13 @@ func (fv *fakeVendor) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprint(w, `{"content":[]}`) // as above
 	default:
 		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+// setIf sets header k to v when v is not empty.
+func setIf(h http.Header, k, v string) {
+	if v != "" {
+		h.Set(k, v)
 	}
 }
 

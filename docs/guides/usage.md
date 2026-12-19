@@ -35,7 +35,7 @@ personal  claude           ~/.claude  cached 20d ago  stale: reading is 20d old;
           All models       42%        resets Wed 4 Nov 06:00
 ```
 
-The `status` of a row is one of: `ok`, `limit-reached` (a window at 100%), `per-token` (every profile on the home has `"billing": "api"`, so there are no windows), `unsupported` (the agent has no usage; the reason says why), `no-cache` and `stale` (only with `--cached`), or a failure: `rate-limited`, `expired`, `not-logged-in`, `rejected`, `scope-limited`, `home-missing`, `secret`, `network`, `error`.
+The `status` of a row is one of: `ok`, `limit-reached` (a plan window refuses requests: the 5-hour, a daily or the all-models weekly window at 100% or `rejected` by the vendor; [which windows can block](#which-windows-can-block)), `per-token` (every profile on the home has `"billing": "api"`, so there are no windows), `unsupported` (the agent has no usage; the reason says why), `no-cache` and `stale` (only with `--cached`), or a failure: `rate-limited`, `expired`, `not-logged-in`, `rejected`, `scope-limited`, `home-missing`, `secret`, `network`, `error`.
 
 ## Step 2: add the plan
 
@@ -264,6 +264,24 @@ For current Claude numbers, read live usage. In a status bar or shell prompt, ca
 agx usage --profile work --json --field data.0.left
 agx usage --profile work --json --field data.0.windows
 ```
+
+## Which windows can block
+
+Only a plan window stops an agent answering when it is used up: the 5-hour session, a daily window and a weekly window, for all models or for one model. A row is `limit-reached` when an all-models plan window is at 100% or the vendor answers it `rejected`; a per-model window at its limit stops only that model (the pool checks it for sessions of that model, see [per-model windows](pool-rules.md#per-model-weekly-windows)). `LEFT` is measured on the plan windows only.
+
+Every other window is shown but never blocks, never makes a row `limit-reached`, never counts in `LEFT` and is never a pool cap:
+
+- **Extra usage**: Claude's pay-as-you-go spend beyond the plan, when it is turned on for the account. It shows as an `Extra usage` bar with its percent (and, from a login probe, its monthly reset and status). `Extra usage 100% rejected` only means no more paid overage until it resets: the plan windows still answer.
+- **A window kind agx does not know** (a new vendor window, a monthly one): shown with the vendor's name, never blocking, until agx learns what it means.
+
+```text
+alice  claude  login alice  probe
+       Current session  0%    resets in 2 hr
+       All models       0%    resets Mon 16 Nov 06:00
+       Extra usage      100%  resets Fri 1 Jan 00:00
+```
+
+That row is `ok` with 100% left, and a pool picks alice.
 
 ## Try it
 

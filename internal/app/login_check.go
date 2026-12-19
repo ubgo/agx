@@ -203,7 +203,7 @@ func (a *App) probeResult(row *LoginCheckRow, u agentio.Usage, err error) {
 	row.Probe = CheckOK
 	var parts []string
 	for _, w := range u.Windows {
-		lbl := w.Label
+		lbl := labelOf(w)
 		if lbl == "" {
 			lbl = w.VendorKind
 		}

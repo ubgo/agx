@@ -172,10 +172,12 @@ func freshFor(e login.UsageEntry, k string, maxAge time.Duration, now time.Time)
 
 // readingOf turns a cached entry into the rules' reading for the models
 // in use: its status ("limit-reached" blocks by itself, as in the usage
-// table), its first all-usage short and weekly windows, and the
-// per-model windows of those models (each an extra weekly cap).
+// table; an answered entry is judged again by its plan windows), its
+// first all-usage short and weekly windows, and the per-model plan
+// windows of those models (each an extra weekly cap). Extra usage and
+// window kinds agx does not know are never caps (usage_limits.go).
 func readingOf(e login.UsageEntry, models []string) pool.Reading {
-	r := pool.Reading{Status: e.Status}
+	r := pool.Reading{Status: cachedStatus(e)}
 	for _, w := range e.Windows {
 		if w.Scope != "" {
 			continue
@@ -200,6 +202,11 @@ func readingOf(e login.UsageEntry, models []string) pool.Reading {
 			ws = login.ScopedOnly(e.Windows)
 		}
 		for _, w := range ws {
+			if !planWindow(w.Class) {
+				// A per-model window of a kind agx does not know is shown
+				// in agx usage but is never a cap.
+				continue
+			}
 			r.Scoped = append(r.Scoped, pool.ScopedWindow{Name: scopedName(k, w), Percent: w.Percent, ResetsAt: w.ResetsAt,
 				Rejected: w.Status == agentio.WindowRejected || (w.Binding && w.Percent >= percentFull)})
 		}
