@@ -2,6 +2,28 @@
 
 All notable changes to agx are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and agx uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.28] - 2026-12-19
+
+Use cases: (1) bob keeps a Codex home for side work and does not open Codex for a week. Its saved access token goes stale (agx never refreshes a vendor's login, by rule), so `agx usage --profile codex` said only `no row answered: codex (rejected)`, and `agx profile list` kept showing the plan named by the old token (Free) after bob had moved to Pro. Nothing said the login was stale or what to do; one Codex run fixed it. Now agx says the login is stale and names both fixes. (2) agx v0.4.27 recognised Claude's Extra usage window by its raw header name, because agentio returned it unlabelled and counted it like a plan limit; agentio now marks every window as a plan window or Extra usage, and agx takes that marking.
+
+### Fixed
+
+- A home whose saved login has expired, or whose token the vendor refuses, says so: the row's reason is `stale login: the saved access token expired at …` or `stale login: the server refused the saved access token`, followed by the fix (`run codex once to refresh it, or codex login`; a non-default home names its home variable, `CODEX_HOME=… codex login`). The command's error repeats it: `no row answered: codex (rejected: stale login; run codex once to refresh it, or codex login)`. The plan read from that login is shown `(stale)`. Works for every agent with a login command (Claude too); agx still never refreshes or prints a token.
+- `agx profile list` marks an expired login's plan `(stale)` and prints the fix under the table (`codex: stale login; run codex once to refresh it, or codex login`). A token the vendor refuses before its expiry looks fine on disk; `agx usage` tells.
+
+### Added
+
+- `--json`: `fix` and `plan_stale` on a `agx usage` row and an `agx profile list` row; `kind` (`plan` or `extra`) on every usage window, so a script can leave Extra usage out the way agx does. Login-usage cache entries keep the window kind too (an older entry without it reads as a plan window).
+
+### Changed
+
+- agx takes Claude's Extra usage marking and label from agentio (`agentio` v0.1.3, `agentio/claude` v0.1.5: `Window.Kind` `WindowExtra`, label `Extra usage` from both the usage endpoint and the probe's `overage` headers); the stand-in that relabelled the probe's `overage` window is gone. Which windows block is unchanged: only plan windows (5-hour, daily, weekly, all models or one model), never Extra usage, and never a window kind agx does not know.
+
+### Tests
+
+- Hermetic, on a fake `CODEX_HOME` whose `auth.json` holds synthetic JWTs (made-up claims, plan `free`, fake signatures): an access token that expired two days ago is refused before any request; one the fake server answers 401 costs one request; both rows say `stale login` with the fix, mark the plan stale, and the error names the fix; `agx profile list` shows the expired one `expired` with the fix and no request. Neither `--json`, the text views nor the errors contain any token value (access, id or refresh token, or a signature). The same through the real binary for the expired case. Each test fails on v0.4.27.
+- An Extra usage window with a plan-like length (a week) at 100% `rejected` leaves the row `ok`, `LEFT` and the auto-pick score on the plan windows, and a cache entry usable: proof that agx uses agentio's marking, not only the window length. The 59,049-combination window property test, the v0.4.27 regression tests and the old-cache test stay green.
+
 ## [0.4.27] - 2026-12-19
 
 Use case: bob shares a login pool of Claude accounts with his team. alice's account has Extra usage (pay-as-you-go beyond the plan) turned on, and this month's Extra usage is spent: Claude's probe answers her 5-hour, weekly and Fable windows at 0% `allowed` and her overage window at 100% `rejected` until 1 Jan. agx read any all-models window at 100% as the account being full, so alice was `limit-reached`, `agx pool pick --id auto` skipped her, and the team's sessions piled onto the busier members and hit 429s, while a plain request on alice worked. Now only the windows that stop Claude answering (5-hour, weekly, per-model) can block a member; Extra usage is shown in `agx usage` as `Extra usage` and never blocks.

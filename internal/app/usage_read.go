@@ -46,6 +46,9 @@ func (a *App) readJob(ctx context.Context, j usageJob, o UsageOptions) UsageRow 
 	}
 	if r.Kind == RowHome && !j.missing {
 		readAccount(j, &r)
+		if staleStatus(r.Status) {
+			markStale(j, &r)
+		}
 	}
 	if o.Plan && r.Kind == RowHome && !j.missing {
 		r.Plan = a.readPlan(ctx, j, o.Cached)
@@ -152,7 +155,7 @@ func setUsage(r *UsageRow, u agentio.Usage, err error, src RowSource) {
 	}
 	r.Windows = make([]UsageWindow, 0, len(u.Windows))
 	for _, w := range u.Windows {
-		r.Windows = append(r.Windows, UsageWindow{Class: w.Class().String(), Label: labelOf(w), Scope: w.Scope, Percent: w.Percent, ResetsAt: w.ResetsAt,
+		r.Windows = append(r.Windows, UsageWindow{Class: w.Class().String(), Kind: w.Kind.String(), Label: w.Label, Scope: w.Scope, Percent: w.Percent, ResetsAt: w.ResetsAt,
 			ID: w.ID, Status: w.Status, Binding: w.Binding})
 	}
 	// Only a plan window blocks (usage_limits.go): Extra usage used up
@@ -245,7 +248,7 @@ func finishRow(r *UsageRow, loc *time.Location, now time.Time) {
 	// an unknown window at 100% does not leave the account at 0%.
 	used, plan := 0.0, false
 	for _, w := range r.Windows {
-		if planWindow(w.Class) {
+		if planWindow(w.Class, w.Kind) {
 			used, plan = max(used, w.Percent), true
 		}
 	}

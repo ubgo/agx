@@ -26,7 +26,7 @@ $ agx profile list --agent claude --json --field data.*.name
 ["personal","work"]
 ```
 
-Profiles are listed in the order the config file has them; `*` marks each agent's default profile. `ACCOUNT` is the email and plan of the login stored in the home and `STATE` is that login's state (`ok`, with the time until it expires when known, `expired`, `none`, or `unknown` when the agent cannot tell); both are read from disk. `LOGIN` is what a plain run of the profile authenticates with.
+Profiles are listed in the order the config file has them; `*` marks each agent's default profile. `ACCOUNT` is the email and plan of the login stored in the home and `STATE` is that login's state (`ok`, with the time until it expires when known, `expired`, `none`, or `unknown` when the agent cannot tell); both are read from disk. An `expired` login is stale: its plan is shown with `(stale)` (the plan as of its last refresh), and a line under the table says how to refresh it, such as `codex: stale login; run codex once to refresh it, or codex login` (`plan_stale` and `fix` in `--json`; see [when a home's login is stale](../guides/usage.md#when-a-homes-login-is-stale)). `LOGIN` is what a plain run of the profile authenticates with.
 
 `--discovered` looks in each agent's default home, the `~/.claude-*` pattern (Codex has no such convention), home variables in your shell (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …), the start environment of running agents, custom agents' homes, and every `--search` folder:
 

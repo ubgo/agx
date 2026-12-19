@@ -786,7 +786,7 @@ func (a *App) probeMember(ctx context.Context, pr agentio.TokenProber, ag agenti
 	setUsage(&r, u, err, SourceProbe)
 	e.Status, e.Reason = string(r.Status), r.Reason
 	for _, w := range r.Windows {
-		e.Windows = append(e.Windows, login.UsageCacheWindow{Class: w.Class, Scope: w.Scope, Percent: w.Percent, ResetsAt: w.ResetsAt,
+		e.Windows = append(e.Windows, login.UsageCacheWindow{Class: w.Class, Kind: w.Kind, Scope: w.Scope, Percent: w.Percent, ResetsAt: w.ResetsAt,
 			ID: w.ID, Status: w.Status, Binding: w.Binding})
 	}
 	return e, note

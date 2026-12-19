@@ -21,6 +21,7 @@
       "windows": [
         {
           "class": "short",
+          "kind": "plan",
           "label": "Current session",
           "percent": 30,
           "resets_at": "<time>",
@@ -28,6 +29,7 @@
         },
         {
           "class": "week",
+          "kind": "plan",
           "label": "All models",
           "percent": 10,
           "resets_at": "<time>",
@@ -53,6 +55,7 @@
       "windows": [
         {
           "class": "short",
+          "kind": "plan",
           "label": "Current session",
           "percent": 5,
           "resets_at": "<time>",
@@ -60,6 +63,7 @@
         },
         {
           "class": "week",
+          "kind": "plan",
           "label": "All models",
           "percent": 70,
           "resets_at": "<time>",

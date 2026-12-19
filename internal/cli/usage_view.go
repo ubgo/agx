@@ -143,7 +143,11 @@ func barsHeader(r app.UsageRow, v usageView) string {
 	var b strings.Builder
 	b.WriteString(st.Bold(who))
 	if r.PlanLabel != "" {
-		b.WriteString(st.Dim(barIndent + r.PlanLabel))
+		plan := r.PlanLabel
+		if r.PlanStale {
+			plan += staleMark
+		}
+		b.WriteString(st.Dim(barIndent + plan))
 	}
 	rest := barIndent + r.Name + headerSep + string(r.Agent) + barIndent + r.Home
 	if r.Source == app.SourceCached && r.ObservedAt != nil {

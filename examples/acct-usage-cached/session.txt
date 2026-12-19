@@ -27,7 +27,7 @@ $ agx usage --cached --profile personal --json --field data.*.status
 ["stale"]
 
 $ agx usage --cached --profile personal --json --field data.0.windows --tz UTC
-[{"class":"short","label":"Current session","percent":6,"resets_at":"2026-10-28T12:59:59.902135Z","reset":"Wed 28 Oct 13:00"},{"class":"week","label":"All models","percent":42,"resets_at":"2026-11-04T05:59:59.902151Z","reset":"Wed 4 Nov 06:00"}]
+[{"class":"short","kind":"plan","label":"Current session","percent":6,"resets_at":"2026-10-28T12:59:59.902135Z","reset":"Wed 28 Oct 13:00"},{"class":"week","kind":"plan","label":"All models","percent":42,"resets_at":"2026-11-04T05:59:59.902151Z","reset":"Wed 4 Nov 06:00"}]
 
 $ agx usage --cached --plan --profile personal --json --field data.0.plan
 {"plan":"Max","source":"cached"}

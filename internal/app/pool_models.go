@@ -202,7 +202,7 @@ func readingOf(e login.UsageEntry, models []string) pool.Reading {
 			ws = login.ScopedOnly(e.Windows)
 		}
 		for _, w := range ws {
-			if !planWindow(w.Class) {
+			if !planWindow(w.Class, w.Kind) {
 				// A per-model window of a kind agx does not know is shown
 				// in agx usage but is never a cap.
 				continue
