@@ -176,29 +176,40 @@ func skipText(s pick.Skip) string {
 	return reason
 }
 
-// headroom is MaxPercent (the highest window percent decides, lowest
-// wins) plus one rule pick's default lacks: a candidate with a window at
-// its cap has no headroom at all and is skipped with "rate-limited,
-// resets <time>" (edge 13), instead of being chosen when every candidate
-// is full. Its name is MaxPercent's, since the score is the same, so the
-// explanation reads "auto → work (max 5%)".
+// headroom is MaxPercent over the plan windows (the highest plan window
+// percent decides, lowest wins) plus one rule pick's default lacks: a
+// candidate with a plan window at its cap or refused has no headroom at
+// all and is skipped with "rate-limited, resets <time>" (edge 13),
+// instead of being chosen when every candidate is full. Extra usage and
+// window kinds agx does not know neither score nor block
+// (usage_limits.go). Its name is MaxPercent's, since the score is the
+// same for plan windows, so the explanation reads "auto → work (max 5%)".
 type headroom struct{}
 
 // Name is MaxPercent's name.
 func (headroom) Name() string { return pick.MaxPercent{}.Name() }
 
-// Score is MaxPercent's score, refusing a candidate at its cap.
+// Score is the highest plan window percent, refusing a candidate with a
+// plan window at its cap or refused.
 func (headroom) Score(c pick.Candidate) (float64, bool, string) {
-	score, _, _ := pick.MaxPercent{}.Score(c)
-	if score < percentFull {
+	score := 0.0
+	var full *agentio.Window
+	for i, w := range c.Usage.Windows {
+		cl := w.Class().String()
+		if !planWindow(cl) {
+			continue
+		}
+		score = max(score, w.Percent)
+		if full == nil && windowBlocks(cl, w.Status, w.Percent) {
+			full = &c.Usage.Windows[i]
+		}
+	}
+	if full == nil {
 		return score, true, ""
 	}
 	reason := "rate-limited"
-	for _, w := range c.Usage.Windows {
-		if w.Percent >= percentFull && w.ResetsAt != nil {
-			reason += ", resets " + datefmt.RoundMinute(w.ResetsAt.In(time.Local)).Format(resetClock)
-			break
-		}
+	if full.ResetsAt != nil {
+		reason += ", resets " + datefmt.RoundMinute(full.ResetsAt.In(time.Local)).Format(resetClock)
 	}
 	return score, false, reason
 }

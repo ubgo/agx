@@ -2,6 +2,26 @@
 
 All notable changes to agx are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and agx uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.27] - 2026-12-19
+
+Use case: bob shares a login pool of Claude accounts with his team. alice's account has Extra usage (pay-as-you-go beyond the plan) turned on, and this month's Extra usage is spent: Claude's probe answers her 5-hour, weekly and Fable windows at 0% `allowed` and her overage window at 100% `rejected` until 1 Jan. agx read any all-models window at 100% as the account being full, so alice was `limit-reached`, `agx pool pick --id auto` skipped her, and the team's sessions piled onto the busier members and hit 429s, while a plain request on alice worked. Now only the windows that stop Claude answering (5-hour, weekly, per-model) can block a member; Extra usage is shown in `agx usage` as `Extra usage` and never blocks.
+
+### Fixed
+
+- A row is `limit-reached`, and a pool member is blocked, only by a plan window: an all-models 5-hour, daily or weekly window at 100% or `rejected` by the vendor, or for a session's model a per-model window at its cap or refused. Claude's Extra usage window (the probe's `overage` window, the usage endpoint's `extra_usage`) and any window kind agx does not know (no length, or a month) never block, never count in `LEFT` and are never a pool cap. Before, any all-models window at 100% made the account `limit-reached`, Extra usage included, and `LEFT` was 0%.
+- Auto-pick (`--auto-profile`, `--auto-login`) scores and skips candidates by the same plan windows: Extra usage at 100% no longer skips a home or login as `rate-limited`, and no longer counts in its score.
+- An all-models plan window the vendor answers `rejected` below 100% now makes the row `limit-reached` too: the vendor refuses requests on it.
+- A login-usage cache entry an older agx wrote as `limit-reached` only because of its Extra usage window is judged again by its windows, so the pool takes the member at once instead of after `usage_max_age`.
+
+### Changed
+
+- The probe's `overage` window shows as `Extra usage` in `agx usage` and `agx login check`, the same label as the usage endpoint's.
+
+### Tests
+
+- Hermetic, on probe headers shaped like Claude's (per window `-utilization`, `-reset`, `-status`, plus the overall status, fallback, `overage-disabled-reason` and representative-claim): a property test over 59,049 combinations of the 5-hour, weekly, per-model, overage and two unknown windows, each empty, half or full and `allowed`, `allowed_warning` or `rejected`, checks that the row is `limit-reached` only by an all-models plan window, `LEFT` counts plan windows only, and the pool blocks the member only by a 5-hour, weekly or per-model window. The usage endpoint's `extra_usage` block never limits a row. The report as a regression test: every plan window 0% `allowed`, overage 100% `rejected` gives status `ok` and `pool pick` picks that member, live and from an old cache entry. The fake vendor now answers Extra usage and window statuses.
+- A gated check (`AGX_E2E_CLAUDE=1`, never in the default gate) probes one real login and fails when its answer carries a window kind the fixtures do not cover: `AGX_E2E_CLAUDE=1 AGX_E2E_CLAUDE_LOGIN=NAME go test -count=1 -run TestClaudeProbeWindowKinds -v ./internal/e2e/`.
+
 ## [0.4.26] - 2026-12-15
 
 Use case: alice keeps her Claude tokens in gopass, one entry per account with the token on line 1 and notes below it (`account: alice@example.com`, `weekly_reset: mon 09:00`, `minted_at: …`), and her agx logins point at them (`"token": "${gopass:personal/claude/alice-oauth-token}"`). When she mints a new token she wants to type or paste it once. Until now `agx login edit --id alice` with no flags said there was nothing to change, and changing the token meant a pipe recipe that read the entry, swapped the first line and wrote it back by hand, or `--stdin`, which moved the login off gopass into `tokens.jsonc`. Now `agx login edit --id alice --prompt-token` asks for the new token at a hidden prompt, writes it where the login keeps it, keeps every other line, and checks it.

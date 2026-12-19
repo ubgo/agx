@@ -151,16 +151,15 @@ func setUsage(r *UsageRow, u agentio.Usage, err error, src RowSource) {
 		return
 	}
 	r.Windows = make([]UsageWindow, 0, len(u.Windows))
-	full := false
 	for _, w := range u.Windows {
-		r.Windows = append(r.Windows, UsageWindow{Class: w.Class().String(), Label: w.Label, Scope: w.Scope, Percent: w.Percent, ResetsAt: w.ResetsAt,
+		r.Windows = append(r.Windows, UsageWindow{Class: w.Class().String(), Label: labelOf(w), Scope: w.Scope, Percent: w.Percent, ResetsAt: w.ResetsAt,
 			ID: w.ID, Status: w.Status, Binding: w.Binding})
-		// A full per-model window limits that model only: the account
-		// still takes requests for the others.
-		full = full || (w.Scope == "" && w.Percent >= percentFull)
 	}
+	// Only a plan window blocks (usage_limits.go): Extra usage used up
+	// or a window kind agx does not know leaves the account ok, and a
+	// full per-model window limits that model only.
 	r.Status = StatusOK
-	if full {
+	if accountFull(r.Windows) {
 		r.Status = StatusLimit
 	}
 }
@@ -242,11 +241,15 @@ func finishRow(r *UsageRow, loc *time.Location, now time.Time) {
 	if r.Windows == nil {
 		r.Windows = []UsageWindow{}
 	}
-	if len(r.Windows) > 0 {
-		used := 0.0
-		for _, w := range r.Windows {
-			used = max(used, w.Percent)
+	// What is left is measured on the plan windows only: Extra usage or
+	// an unknown window at 100% does not leave the account at 0%.
+	used, plan := 0.0, false
+	for _, w := range r.Windows {
+		if planWindow(w.Class) {
+			used, plan = max(used, w.Percent), true
 		}
+	}
+	if plan {
 		left := max(0, percentFull-used)
 		r.Left = &left
 	}
