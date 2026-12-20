@@ -13,10 +13,10 @@ require (
 	github.com/ubgo/agentio/opencode v0.1.0
 	github.com/ubgo/agentio/pi v0.1.1
 	github.com/ubgo/textdata v0.1.8
-	github.com/ubgo/textdata/dotenv v0.1.8
-	github.com/ubgo/textdata/jsonc v0.1.9
-	github.com/ubgo/textdata/plugins/gopass v0.1.6
-	github.com/ubgo/voltkit/versioncmd v0.2.3
+	github.com/ubgo/textdata/dotenv v0.1.14
+	github.com/ubgo/textdata/jsonc v0.1.11
+	github.com/ubgo/textdata/plugins/gopass v0.1.7
+	github.com/ubgo/voltkit/versioncmd v0.2.4
 	golang.org/x/term v0.48.0
 )
 
