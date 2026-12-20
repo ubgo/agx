@@ -35,8 +35,8 @@ github.com/ubgo/textdata/plugins/gopass v0.1.4 h1:vpfNLrIN0iZgjdvdwTSvouF5jEURju
 github.com/ubgo/textdata/plugins/gopass v0.1.4/go.mod h1:v6Z9EOqQlxIDeKWzgUEu3w521a+tgAbHhaLqjzjN0gc=
 github.com/ubgo/voltkit/output v0.2.0 h1:xdHp39XTxyqE04ViB73e9C9JKsxAldZbudZM/mVFT2I=
 github.com/ubgo/voltkit/output v0.2.0/go.mod h1:bjN9RmQAhzxvdrKoU3qfqM0ZKv6wYLpz/5aneKum57s=
-github.com/ubgo/voltkit/versioncmd v0.2.1 h1:i8uCWIOOfIOS105G1iF7e342CWViuYQwI2EENtSX+PU=
-github.com/ubgo/voltkit/versioncmd v0.2.1/go.mod h1:uYEPcoERNOGGfOR8fZXUoqPUUkwakexZxVjbymXYWpI=
+github.com/ubgo/voltkit/versioncmd v0.2.3 h1:LjzyLRTVE/2Q2/cP1zvopOgHxnnLzXY7CZEOIh2eFSA=
+github.com/ubgo/voltkit/versioncmd v0.2.3/go.mod h1:uYEPcoERNOGGfOR8fZXUoqPUUkwakexZxVjbymXYWpI=
 go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=
 golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
 golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=

@@ -16,7 +16,7 @@ require (
 	github.com/ubgo/textdata/dotenv v0.1.6
 	github.com/ubgo/textdata/jsonc v0.1.7
 	github.com/ubgo/textdata/plugins/gopass v0.1.4
-	github.com/ubgo/voltkit/versioncmd v0.2.1
+	github.com/ubgo/voltkit/versioncmd v0.2.3
 	golang.org/x/term v0.48.0
 )
 
